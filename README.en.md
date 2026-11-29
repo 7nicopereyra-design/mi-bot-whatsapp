@@ -34,12 +34,18 @@ so you can open them and read what they do.
 
 - During installation, it downloads what it needs from Termux (pkg) and
   npm, which are the official sources.
+- yt-dlp and instaloader don't come with the bot. If you want stickers
+  from links, you install them yourself with pkg, winget or pip, from
+  their official sources.
 - When it starts, it checks GitHub for the current WhatsApp Web version.
   After that it only talks to WhatsApp.
 - When you start it, it checks GitHub for a new version of the bot. It
   only downloads it if you accept.
 - If someone uses `#s <link>`, the bot downloads that video from the
-  link's site (TikTok, Facebook or X) with yt-dlp.
+  link's site (TikTok, Facebook, X, YouTube or Pinterest with yt-dlp; Instagram with
+  instaloader). It only downloads public videos and doesn't ask for
+  your account on any of those sites. Pinterest photos are downloaded
+  by the bot directly from Pinterest's image servers.
 
 #### Where your data stays
 
@@ -98,7 +104,7 @@ https://github.com/user-attachments/assets/dbd03b35-76f3-4806-a1fa-f1958b2dbc60
 | --- | --- |
 | `#s` | Turns a photo or video into a sticker |
 | `#s "hola"` | Sticker with the text "hola" at the bottom |
-| `#s <link>` | Sticker from a link (TikTok, Facebook or X), cropped square and centered |
+| `#s <link>` | Sticker from a link (TikTok, Facebook, X, YouTube, Instagram or Pinterest), cropped square and centered |
 | `#s <link> completo` | Same, but with the whole video centered (not cropped) |
 | `#s+a` | Video sticker with sound |
 | `#s+a <link>` | Sticker with sound from a link |
@@ -177,20 +183,55 @@ black borders and crops it square. If you add `completo`, it doesn't crop
 it and the whole video is shown. With `#s+a` the sticker has the video's
 sound.
 
-It only accepts links from TikTok, Facebook and X (Twitter). With any
-other site it replies that it isn't allowed.
+It only accepts links from TikTok, Facebook, X (Twitter), YouTube,
+Instagram and Pinterest.
+With any other site it replies that it isn't allowed.
 
-The video can be up to 50MB and up to 2 minutes long. The sticker uses
+From Instagram it accepts public posts and reels. From a carousel it
+uses the first photo or video. Stories and private accounts don't work
+because they require logging in.
+
+From YouTube it accepts videos and shorts, including `youtu.be` links.
+Channels and playlists are not supported.
+
+From Pinterest it accepts video and image pins, including `pin.it`
+short links. Whole boards are not supported.
+
+The video can be up to 50MB and up to 2 minutes long (Instagram videos
+aren't checked for length). The sticker uses
 the first 12 seconds.
 
-**Links:** `#s <link>` needs [yt-dlp](https://github.com/yt-dlp/yt-dlp).
-It's optional: without it, everything else works the same.
+**Links:** `#s <link>` needs [yt-dlp](https://github.com/yt-dlp/yt-dlp) for TikTok,
+Facebook, X, YouTube and Pinterest, and [instaloader](https://instaloader.github.io/) for Instagram. Both
+are optional: without them, everything else works the same.
 
-- Termux: `pkg install -y yt-dlp`
-- Windows: `winget install yt-dlp.yt-dlp`
-- Linux: install the `yt-dlp` package or put the executable in
-  `bin/yt-dlp` (you can also set the path with the `YTDLP_PATH`
-  variable).
+Copy and paste each line separately.
+
+Termux:
+
+```
+pkg install -y yt-dlp python
+```
+
+```
+pip install instaloader
+```
+
+Windows (cmd or PowerShell):
+
+```
+winget install yt-dlp.yt-dlp
+pip install instaloader
+```
+
+Linux: install the `yt-dlp` package with your system's package manager, then:
+
+```
+pip install instaloader
+```
+
+You can also put the executables in `bin/yt-dlp` and `bin/instaloader`,
+or set their paths with the `YTDLP_PATH` and `INSTALOADER_PATH` variables.
 
 ## Performance
 

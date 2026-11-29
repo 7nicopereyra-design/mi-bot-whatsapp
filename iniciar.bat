@@ -18,6 +18,8 @@ if errorlevel 1 (
 
 where yt-dlp >nul 2>nul
 if errorlevel 1 echo Opcional: para hacer stickers desde links instala yt-dlp con: winget install yt-dlp.yt-dlp
+where instaloader >nul 2>nul
+if errorlevel 1 if not defined INSTALOADER_PATH echo Opcional: para stickers desde links de Instagram instala instaloader con: pip install instaloader
 
 node -e "process.exit(+process.versions.node.split('.')[0]<20?1:0)"
 if errorlevel 1 (

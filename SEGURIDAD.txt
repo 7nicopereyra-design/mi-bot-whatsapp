@@ -29,13 +29,18 @@ A qué se conecta
 
 - Al instalarse, descarga lo que necesita de Termux (pkg) y de npm, que
   son los sitios oficiales.
+- yt-dlp e instaloader no vienen con el bot. Si quieres stickers desde
+  links, los instalas tú con pkg o pip, desde sus sitios oficiales.
 - Cuando arranca, consulta en GitHub cuál es la versión actual de
   WhatsApp Web. Después solo habla con WhatsApp.
 - Al iniciarlo, revisa en GitHub si hay una versión nueva del bot. Solo
   la descarga si tú aceptas.
 - Si alguien usa #s <link>, el bot baja ese video del sitio del link
-  (TikTok, Facebook o X) con yt-dlp. Otros sitios no están
-  permitidos.
+  (TikTok, Facebook, X, YouTube o Pinterest con yt-dlp; Instagram con
+  instaloader). Solo baja videos públicos y no pide tu cuenta de
+  ninguno de esos sitios. Las fotos de Pinterest las baja el bot
+  directo de los servidores de imágenes de Pinterest.
+  Otros sitios no están permitidos.
 
 
 Dónde quedan tus datos

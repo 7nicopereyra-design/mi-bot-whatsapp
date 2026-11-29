@@ -9,12 +9,15 @@ const logger = require('../utils/logger');
 const { downloadContentFromMessage } = require('../utils/baileys');
 const { sendReaction, getMessageContent, unwrapMessage, filepathTemp } = require('../utils/common');
 const { sendSoundSticker } = require('../utils/soundSticker');
-const { FfmpegBusyError, hasPriority, withQueueNotice } = require('../utils/ffmpegQueue');
+const { FfmpegBusyError, hasPriority, withQueueNotice, execFfmpeg } = require('../utils/ffmpegQueue');
 const {
-  findLink, parseLinkBody, downloadLink, buildLinkFilter, isYtDlpMissing, MISSING_MSG,
+  findLink, parseLinkBody, downloadLink, buildLinkFilter, missingToolMsg, MISSING_MSG, IG_MISSING_MSG, SITES_TEXT,
 } = require('../utils/linkMedia');
 
-ffmpeg.setFfmpegPath(require('../utils/ffmpegBin').resolveFfmpegPath());
+const { execFile } = require('child_process');
+const { resolveFfmpegPath, resolveFfprobePath } = require('../utils/ffmpegBin');
+
+ffmpeg.setFfmpegPath(resolveFfmpegPath());
 
 const MAX_STICKER_JOBS = 30;
 const FFMPEG_TIMEOUT = 2 * 60 * 1000;
@@ -22,7 +25,7 @@ const DOWNLOAD_TIMEOUT = 2 * 60 * 1000;
 const MAX_VIDEO_DURATION = 12;
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
 const STICKER_SIZE = 512;
-const TARGET_ANIMATED = 480 * 1024;
+const TARGET_ANIMATED = (Number(process.env.STICKER_MAX_KB) || 1000) * 1024;
 const TARGET_STATIC = 280 * 1024;
 const WAVEFORM_BARS = 32;
 const FONT_SIZE = 48;
@@ -51,13 +54,21 @@ const BASE_FILTER =
 const IMAGE_QUALITY = [80, 60, 40, 25];
 
 const VIDEO_LEVELS = [
-  { fps: 15, q: 40 },
-  { fps: 15, q: 18 },
-  { fps: 12, q: 8 },
-  { fps: 12, q: 2 },
-  { fps: 10, q: 1 },
-  { fps: 8, q: 1 },
+  { fps: 12, q: 85, ratio: 1 },
+  { fps: 12, q: 75, ratio: 0.77 },
+  { fps: 12, q: 50, ratio: 0.64 },
+  { fps: 12, q: 40, ratio: 0.57 },
+  { fps: 12, q: 25, ratio: 0.47 },
+  { fps: 12, q: 15, ratio: 0.41 },
+  { fps: 12, q: 8, ratio: 0.36 },
+  { fps: 12, q: 4, ratio: 0.32 },
+  { fps: 12, q: 1, ratio: 0.26 },
+  { fps: 10, q: 1, ratio: 0.215 },
+  { fps: 8, q: 1, ratio: 0.17 },
+  { fps: 6, q: 1, ratio: 0.13 },
 ];
+const VIDEO_COMPRESSION = 2;
+const ESTIMATE_MARGIN = 0.95;
 const SHORTER_SECONDS = [8, 5];
 
 const FONT_FILE = [
@@ -104,8 +115,8 @@ function imageOpts(level) {
 
 function videoOpts(level, seconds = MAX_VIDEO_DURATION) {
   return [
-    '-vcodec', 'libwebp', '-lossless', '0', '-compression_level', '6', '-qscale', String(VIDEO_LEVELS[level].q),
-    '-preset', 'default', '-loop', '0', '-an', '-fps_mode', 'passthrough',
+    '-vcodec', 'libwebp', '-lossless', '0', '-compression_level', String(VIDEO_COMPRESSION),
+    '-qscale', String(VIDEO_LEVELS[level].q), '-loop', '0', '-an', '-fps_mode', 'passthrough',
     '-auto-alt-ref', '0', '-pix_fmt', 'yuva420p', '-t', String(seconds),
   ];
 }
@@ -129,9 +140,9 @@ function wrapText(text) {
 const escapeFilter = (s) => s.replace(/[\\':[\]]/g, (c) => `\\${c}`);
 
 function buildDrawtextFilter(text) {
-  const escaped = wrapText(text).map(escapeFilter).join('\\n');
+  const escaped = wrapText(text.replace(/'/g, '’')).map(escapeFilter).join('\n');
   const fontPart = FONT_FILE ? `fontfile='${escapeFilter(FONT_FILE)}':` : '';
-  return `drawtext=${fontPart}text='${escaped}':fontcolor=white:fontsize=${FONT_SIZE}:` +
+  return `drawtext=${fontPart}expansion=none:text='${escaped}':fontcolor=white:fontsize=${FONT_SIZE}:` +
     'bordercolor=black:borderw=3:x=(w-text_w)/2:y=h-th-25';
 }
 
@@ -191,28 +202,87 @@ async function downloadMedia(content, type) {
   }
 }
 
+const MIDDLE_FPS = Math.max(...VIDEO_LEVELS.slice(1).map((l) => l.fps));
+
+function firstVideoPass(input, filter, output, middle) {
+  const args = [
+    '-hide_banner', '-v', 'error', '-y', '-i', input,
+    '-filter_complex', `[0:v]${filter},split=2[a][b];[a]fps=${VIDEO_LEVELS[0].fps}[w];[b]fps=${MIDDLE_FPS}[m]`,
+    '-map', '[w]', ...videoOpts(0), '-f', 'webp', output,
+    '-map', '[m]', '-c:v', 'ffv1', '-pix_fmt', 'yuva420p', '-an',
+    '-t', String(MAX_VIDEO_DURATION), '-f', 'matroska', middle,
+  ];
+  return new Promise((resolve, reject) => {
+    execFfmpeg(resolveFfmpegPath(), args, { timeout: FFMPEG_TIMEOUT, maxBuffer: 1024 * 1024 }, (err, _out, stderr) => {
+      if (!err) return resolve();
+      if (err.killed) {
+        logger.warn(`ffmpeg tardó más de ${FFMPEG_TIMEOUT / 1000} s y se canceló.`);
+        return reject(new Error('ffmpeg timeout'));
+      }
+      reject(new Error(`ffmpeg: ${String(stderr || err.message).trim().slice(-300)}`));
+    });
+  });
+}
+
+function nextVideoLevel(level, size, target) {
+  const full = size / VIDEO_LEVELS[level].ratio;
+  let next = level + 1;
+  while (next < VIDEO_LEVELS.length - 1 && full * VIDEO_LEVELS[next].ratio > target * ESTIMATE_MARGIN) next++;
+  return next;
+}
+
 async function convertToWebP(input, isVideo, overlayText, canShorten, preFilter = null) {
   const output = filepathTemp('stk_out', '.webp');
   const target = isVideo ? TARGET_ANIMATED : TARGET_STATIC;
   const levels = isVideo ? VIDEO_LEVELS.length : IMAGE_QUALITY.length;
   const textPart = overlayText ? `,${buildDrawtextFilter(overlayText)}` : '';
   const base = preFilter ? `${preFilter},${BASE_FILTER}` : BASE_FILTER;
+  const middle = isVideo ? filepathTemp('stk_mid', '.mkv') : null;
   let best = null;
 
   try {
-    for (let level = 0; level < levels; level++) {
-      const filter = isVideo ? `${base},fps=${VIDEO_LEVELS[level].fps}${textPart}` : `${base}${textPart}`;
-      await runFfmpeg(input, isVideo ? videoOpts(level) : imageOpts(level), output, 'webp', filter);
+    const tried = new Set();
+    let fit = null;
+    let fitLevel = -1;
+    const bestUntried = (from, to, size, level) => {
+      const full = size / VIDEO_LEVELS[level].ratio;
+      for (let i = from; i < to; i++) {
+        if (!tried.has(i) && full * VIDEO_LEVELS[i].ratio <= target) return i;
+      }
+      return -1;
+    };
+    for (let level = 0; level < levels && !tried.has(level);) {
+      tried.add(level);
+      if (!isVideo) {
+        await runFfmpeg(input, imageOpts(level), output, 'webp', `${base}${textPart}`);
+      } else if (level === 0) {
+        await firstVideoPass(input, `${base}${textPart}`, output, middle);
+      } else {
+        await runFfmpeg(middle, videoOpts(level), output, 'webp', `fps=${VIDEO_LEVELS[level].fps}`);
+      }
       const result = await fs.readFile(output);
-      if (result.length <= target) return result;
+      if (result.length <= target) {
+        if (!isVideo) return result;
+        fit = result;
+        fitLevel = level;
+        const up = bestUntried(0, level, result.length, level);
+        if (up < 0) return fit;
+        level = up;
+        continue;
+      }
+      if (fit) {
+        const between = bestUntried(level + 1, fitLevel, result.length, level);
+        if (between < 0) return fit;
+        level = between;
+        continue;
+      }
       if (!best || result.length < best.length) best = result;
-      if (isVideo && result.length > target * 1.8 && level + 2 < levels) level++;
+      level = isVideo ? nextVideoLevel(level, result.length, target) : level + 1;
     }
     if (isVideo && canShorten) {
       const last = VIDEO_LEVELS.length - 1;
-      const filter = `${base},fps=${VIDEO_LEVELS[last].fps}${textPart}`;
       for (const seconds of SHORTER_SECONDS) {
-        await runFfmpeg(input, videoOpts(last, seconds), output, 'webp', filter);
+        await runFfmpeg(middle, videoOpts(last, seconds), output, 'webp', `fps=${VIDEO_LEVELS[last].fps}`);
         const result = await fs.readFile(output);
         if (result.length <= target) return result;
         if (result.length < best.length) best = result;
@@ -222,6 +292,7 @@ async function convertToWebP(input, isVideo, overlayText, canShorten, preFilter 
     return best;
   } finally {
     await fs.unlink(output).catch(() => {});
+    if (middle) await fs.unlink(middle).catch(() => {});
   }
 }
 
@@ -262,12 +333,36 @@ async function audioWaveform(oggPath) {
   }
 }
 
+function audioLeadSeconds(input) {
+  return new Promise((resolve) => {
+    execFile(resolveFfprobePath(), [
+      '-v', 'error', '-show_entries', 'format=start_time:stream=codec_type,start_time', '-of', 'json', input,
+    ], { timeout: 15 * 1000 }, (err, stdout) => {
+      if (err) return resolve(0);
+      try {
+        const { streams = [], format = {} } = JSON.parse(stdout);
+        const start = (type) => Number(streams.find((s) => s.codec_type === type)?.start_time);
+        const video = start('video');
+        const audio = start('audio');
+        const base = Number(format.start_time) || 0;
+        if (!Number.isFinite(video) || !Number.isFinite(audio) || video <= audio) return resolve(0);
+        const lead = video - base;
+        resolve(lead > 0.01 && lead < MAX_VIDEO_DURATION ? lead : 0);
+      } catch {
+        resolve(0);
+      }
+    });
+  });
+}
+
 async function extractAudio(input, seconds) {
   const output = filepathTemp('stk_aud', '.ogg');
   const duration = Math.min(seconds || MAX_VIDEO_DURATION, MAX_VIDEO_DURATION);
   try {
+    const lead = await audioLeadSeconds(input);
+    const trim = lead ? `atrim=start=${lead.toFixed(3)},asetpts=PTS-STARTPTS,` : '';
     await runFfmpeg(input, [
-      '-vn', '-map', '0:a:0', '-af', 'aresample=48000:async=1:first_pts=0',
+      '-vn', '-map', '0:a:0', '-af', `${trim}aresample=48000:async=1:first_pts=0`,
       '-t', String(duration), '-c:a', 'libopus', '-b:a', '48k',
       '-ac', '1', '-ar', '48000', '-application', 'audio', '-map_metadata', '-1',
     ], output, 'ogg');
@@ -337,10 +432,11 @@ async function makeAndSendSticker({ sock, message, reply, input, isVideo, overla
 /** #s <link> [completo] ["texto"]: baja el video del link y lo vuelve sticker centrado. */
 async function stickerFromLink({ message, sock, reply, fail, link, body, withSound, creatorName }) {
   const sender = message.key.participant || message.key.remoteJid;
-  if (isYtDlpMissing()) {
-    if (toldMissing.has(sender)) return sendReaction(sock, message, '❌');
-    toldMissing.add(sender);
-    return fail(MISSING_MSG);
+  const missing = missingToolMsg(link);
+  if (missing) {
+    if (toldMissing.has(`${sender}|${missing}`)) return sendReaction(sock, message, '❌');
+    toldMissing.add(`${sender}|${missing}`);
+    return fail(missing);
   }
   if (activeJobs >= MAX_STICKER_JOBS && !hasPriority()) return sendReaction(sock, message, '🕐');
   activeJobs++;
@@ -362,7 +458,7 @@ async function stickerFromLink({ message, sock, reply, fail, link, body, withSou
   } catch (error) {
     if (error instanceof FfmpegBusyError) return sendReaction(sock, message, '🕐');
     logger.error(`Error en #s con link: ${error?.stack || error}`);
-    if (error?.userMsg === MISSING_MSG) toldMissing.add(sender);
+    if (error?.userMsg === MISSING_MSG || error?.userMsg === IG_MISSING_MSG) toldMissing.add(`${sender}|${error.userMsg}`);
     await fail(getErrorMessage(error));
   } finally {
     activeJobs--;
@@ -394,7 +490,7 @@ const handler = async (message, sock, reply) => {
   if (!media) {
     return fail(withSound
       ? 'Responde a un video con "#s+a", o manda "#s+a <link>".'
-      : 'Responde a una imagen o video con "#s", o manda "#s <link>" de TikTok, Facebook o X.');
+      : `Responde a una imagen o video con "#s", o manda "#s <link>" de ${SITES_TEXT}.`);
   }
   if (media.invalid) return fail('Formato no compatible. Envía una imagen, un video o un gif.');
   if (media.unsupported) return fail('Formato no compatible. Envía JPG, PNG, GIF, WEBP, BMP, MP4, WEBM, MOV, AVI o 3GP.');

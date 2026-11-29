@@ -134,6 +134,14 @@ if ! command -v yt-dlp >/dev/null && [ ! -x bin/yt-dlp ] && [ -z "$YTDLP_PATH" ]
   fi
 fi
 
+if ! command -v instaloader >/dev/null && [ ! -x bin/instaloader ] && [ -z "$INSTALOADER_PATH" ]; then
+  if [ "$IS_TERMUX" = 1 ]; then
+    echo "Opcional: para stickers desde links de Instagram instala instaloader: pkg install -y python && pip install instaloader"
+  else
+    echo "Opcional: para stickers desde links de Instagram instala instaloader: pip install instaloader"
+  fi
+fi
+
 MISSING=$(node -e '
   const deps = Object.keys(require("./package.json").dependencies || {});
   const fs = require("fs");

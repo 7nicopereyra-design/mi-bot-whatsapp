@@ -30,6 +30,10 @@ let pairingNumber = (process.env.PAIRING_NUMBER || '').replace(/\D/g, '');
 let pairingAsked = !!pairingNumber;
 let sessionReset = false;
 
+function isLinked(creds) {
+  return !!(creds.registered || creds.account);
+}
+
 function confirmWithEnter(rl) {
   return new Promise((resolve) => {
     const done = (ok) => {
@@ -229,12 +233,12 @@ async function connectToWhatsApp() {
 
     const baileysLogger = pino({ level: 'silent' });
     let { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
-    if (!state.creds.registered && !sessionReset) {
+    if (!isLinked(state.creds) && !sessionReset) {
       sessionReset = true;
       fs.rmSync(AUTH_DIR, { recursive: true, force: true });
       ({ state, saveCreds } = await useMultiFileAuthState(AUTH_DIR));
     }
-    if (!state.creds.registered && !pairingAsked) {
+    if (!isLinked(state.creds) && !pairingAsked) {
       pairingAsked = true;
       pairingNumber = await askPairingNumber();
       await askOwnerNumber();
@@ -264,7 +268,7 @@ async function connectToWhatsApp() {
 
     currentSock.ev.on('creds.update', saveCreds);
 
-    if (!state.creds.registered && !pairingRequested) {
+    if (!isLinked(state.creds) && !pairingRequested) {
       if (pairingNumber) {
         pairingRequested = true;
         setTimeout(async () => {
@@ -305,7 +309,7 @@ async function connectToWhatsApp() {
 
         if (code === DisconnectReason.restartRequired) reconnectAttempts = 0;
 
-        if (!state.creds.registered) pairingRequested = false;
+        if (!isLinked(state.creds)) pairingRequested = false;
         scheduleReconnect();
       }
 
