@@ -21,6 +21,7 @@ const logger = winston.createLogger({
     new winston.transports.File({ ...fileOpts, filename: path.join(logsDir, 'combined.log') }),
     new winston.transports.Console({
       format: winston.format.combine(
+        winston.format((info) => (info.fileOnly ? false : info))(),
         winston.format.colorize(),
         winston.format.timestamp({ format: 'HH:mm:ss' }),
         winston.format.printf(({ level, message, timestamp, stack }) =>

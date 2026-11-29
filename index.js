@@ -5,6 +5,7 @@ const path = require('path');
 const pino = require('pino');
 const qrcode = require('qrcode-terminal');
 const logger = require('./utils/logger');
+require('./utils/quietSignal').installQuietSignal();
 const { getMessageContent } = require('./utils/common');
 const { checkRateLimit, rateLimitMessage, HEAVY_COMMANDS, STICKER_COMMANDS } = require('./utils/rateLimit');
 const { isOwner, isOwnerMessage, addOwner, OWNERS } = require('./config/owner');
