@@ -2,6 +2,7 @@ const { downloadContentFromMessage } = require('../utils/baileys');
 const webpmux = require('node-webpmux');
 const { getMessageContent } = require('../utils/common');
 const logger = require('../utils/logger');
+const { sendSoundSticker, findSoundStickerAudio } = require('../utils/soundSticker');
 const zlib = require('zlib');
 
 const CRC_TABLE = (() => {
@@ -116,6 +117,31 @@ function modifyWasMetadata(originalBuf, newName, newPublisher) {
   return Buffer.concat([prefix, newComp, middle, newCdBuf, newEocd]);
 }
 
+const EXIF_HEADER = Buffer.from([
+  0x49, 0x49, 0x2a, 0x00, 0x08, 0x00, 0x00, 0x00, 0x01, 0x00, 0x41, 0x57,
+  0x07, 0x00, 0x00, 0x00, 0x00, 0x00, 0x16, 0x00, 0x00, 0x00,
+]);
+
+function buildExif(data) {
+  const json = Buffer.from(JSON.stringify(data), 'utf8');
+  const exif = Buffer.concat([EXIF_HEADER, json]);
+  exif.writeUInt32LE(json.length, 14);
+  return exif;
+}
+
+function readExifJson(exif) {
+  if (!exif) return {};
+  const start = exif.indexOf('{');
+  const end = exif.lastIndexOf('}');
+  if (start < 0 || end < start) return {};
+  try {
+    const data = JSON.parse(exif.slice(start, end + 1).toString('utf8'));
+    return data && typeof data === 'object' ? data : {};
+  } catch {
+    return {};
+  }
+}
+
 async function downloadSticker(stickerMsgObj) {
   const stream = await downloadContentFromMessage(stickerMsgObj, 'sticker');
   const chunks = [];
@@ -123,17 +149,32 @@ async function downloadSticker(stickerMsgObj) {
   return { buf: Buffer.concat(chunks), meta: stickerMsgObj };
 }
 
-function resolveQuotedSticker(message) {
-  const m = message.message;
+async function downloadAudio(audioMsg) {
+  try {
+    const stream = await downloadContentFromMessage(audioMsg, 'audio');
+    const chunks = [];
+    for await (const chunk of stream) chunks.push(chunk);
+    const buf = Buffer.concat(chunks);
+    return buf.length ? buf : null;
+  } catch (e) {
+    logger.warn(`[s-name] No se pudo bajar el audio del sticker: ${e.message}`);
+    return null;
+  }
+}
 
-  const contextInfo =
+function quotedContext(message) {
+  const m = message.message;
+  return (
     m?.extendedTextMessage?.contextInfo ||
     m?.imageMessage?.contextInfo ||
     m?.videoMessage?.contextInfo ||
     m?.documentMessage?.contextInfo ||
-    m?.audioMessage?.contextInfo;
+    m?.audioMessage?.contextInfo
+  );
+}
 
-  const q = contextInfo?.quotedMessage;
+function resolveQuotedSticker(message) {
+  const q = quotedContext(message)?.quotedMessage;
   if (!q) return null;
 
   return (
@@ -151,16 +192,16 @@ const handler = async (message, sock, reply) => {
 
   const stickerMsg = resolveQuotedSticker(message);
   if (!stickerMsg) {
-    return reply('Responde a un sticker con:\n#s-name "paquete" "autor"');
+    return reply('Responde a un sticker con:\n#s-name "paquete" "autor"\nO sin autor:\n#s-name "paquete"');
   }
 
-  const match = body.match(/^#s-name\s+[“"]([^“”"]+)[”"]\s+[“"]([^“”"]+)[”"]/i);
+  const match = body.match(/^#s-name\s+[“"]([^“”"]+)[”"](?:\s+[“"]([^“”"]+)[”"])?/i);
   if (!match) {
-    return reply('Uso: #s-name "paquete" "autor"\nEjemplo: #s-name "mis stickers" "mi nombre"');
+    return reply('Uso: #s-name "paquete" "autor"\nEjemplo: #s-name "mis stickers" "mi nombre"\nSin autor: #s-name "mis stickers"');
   }
 
   const newName      = match[1];
-  const newPublisher = match[2];
+  const newPublisher = match[2] || '';
 
   try {
     const { buf, meta: origMeta } = await downloadSticker(stickerMsg);
@@ -168,6 +209,7 @@ const handler = async (message, sock, reply) => {
 
     let resultBuf;
     let sendMimetype;
+    let webpAnimated = false;
 
     const isZip = buf[0] === 0x50 && buf[1] === 0x4B && buf[2] === 0x03 && buf[3] === 0x04;
 
@@ -177,19 +219,30 @@ const handler = async (message, sock, reply) => {
     } else if (buf[0] === 0x52 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x46) {
       const img     = new webpmux.Image();
       await img.load(buf);
-      const exifData   = { 'sticker-pack-name': newName, 'sticker-pack-publisher': newPublisher };
-      const exifBuf    = Buffer.from(JSON.stringify(exifData));
-      const exifHeader = Buffer.from([0x45, 0x78, 0x69, 0x66, 0x00, 0x00]);
-      img.exif  = Buffer.concat([exifHeader, exifBuf]);
+      img.exif     = buildExif({ ...readExifJson(img.exif), 'sticker-pack-name': newName, 'sticker-pack-publisher': newPublisher });
       resultBuf    = await img.save(null);
       sendMimetype = 'image/webp';
+      webpAnimated = !!img.hasAnim;
     } else {
       return reply('Formato de sticker no reconocido.');
     }
 
     const height     = origMeta?.height || 512;
     const width      = origMeta?.width  || 512;
-    const isAnimated = sendMimetype === 'application/was';
+    const isAnimated = sendMimetype === 'application/was' || webpAnimated;
+
+    const audioMsg = sendMimetype === 'image/webp'
+      ? stickerMsg.audioMessage || findSoundStickerAudio(quotedContext(message)?.stanzaId)
+      : null;
+    if (audioMsg?.mediaKey) {
+      const audio = await downloadAudio(audioMsg);
+      if (audio) {
+        await sendSoundSticker(sock, chat, {
+          sticker: resultBuf, audio, seconds: audioMsg.seconds, waveform: audioMsg.waveform,
+        }, { quoted: message });
+        return;
+      }
+    }
 
     await sock.sendMessage(chat, {
       sticker:     resultBuf,

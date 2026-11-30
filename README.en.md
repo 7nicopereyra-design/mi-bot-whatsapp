@@ -18,8 +18,8 @@ so you can open them and read what they do.
 - Only replies when someone sends a command (#s, #s+a, #toimg, #tomp4,
   #recortar, #s-name and the owner commands). It never sends messages on
   its own or posts statuses.
-- The owner commands (#grupos, #privado, #limite, #listagrupos, #permitir
-  and #quitar) only work from your personal number. If someone else sends
+- The owner commands (#grupos, #privado, #limite, #listagrupos, #permitir,
+  #quitar and #paquete) only work from your personal number. If someone else sends
   them, the bot doesn't answer.
 - Turns the photos and videos people send into stickers, and deletes the
   temporary files by itself.
@@ -68,7 +68,7 @@ the bot's folder.
 You can also log out the session from WhatsApp, in Linked devices.
 
 Your owner number is saved in `config/owners.json`, and what you choose
-with #grupos, #privado, #limite and #permitir is saved in
+with #grupos, #privado, #limite, #permitir and #paquete is saved in
 `config/settings.json`. Both files stay on your phone or PC.
 
 #### Things to keep in mind
@@ -112,6 +112,7 @@ https://github.com/user-attachments/assets/dbd03b35-76f3-4806-a1fa-f1958b2dbc60
 | `#tomp4` | Animated sticker to video |
 | `#recortar` | Crops a video to 1:1 |
 | `#s-name "pack" "author"` | Changes a sticker's pack name and author |
+| `#s-name "pack"` | Changes a sticker's pack name and leaves it with no author |
 
 Send the command together with the photo or video, or as a reply to a
 message.
@@ -134,11 +135,20 @@ or private chats.
 | `#listagrupos` | Shows the groups the bot is in |
 | `#permitir <number>` | Makes the bot work only in the groups you allow |
 | `#quitar <number>` | Removes a group from the allowed list |
+| `#paquete "name" "author"` | Changes the pack and author of the stickers the bot makes |
+| `#paquete "name" +n` | Changes the pack and keeps the name of whoever makes the sticker as the author |
+| `#paquete "name"` | Changes the pack and leaves the stickers with no author |
+| `#paquete reset` | Goes back to the usual pack and author |
 
 The number for `#permitir` and `#quitar` is the one shown in
 `#listagrupos`. You can also send `#permitir` or `#quitar` inside the
 group, without a number. If no groups are allowed, the bot works in all
 of them.
+
+Without `#paquete`, stickers come out with the OPglobalBOT pack and the
+name of whoever made them as the author. With `#paquete` they all come out
+with the pack and author you choose. Stickers that were already made don't
+change.
 
 <details>
 <summary><b>Usage limits (tap to see)</b></summary>

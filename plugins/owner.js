@@ -79,7 +79,52 @@ async function remove(sock, reply, message, isGroup, arg) {
     : `Listo, quité "${group.name}". Ya no hay grupos elegidos, así que el bot funciona en todos los grupos.`);
 }
 
+const MAX_PACK_TEXT = 60;
+
+const PACK_USAGE = 'Uso: #paquete "nombre" "autor"\nEjemplo: #paquete "Mis stickers" "Juan"\n'
+  + 'Con el nombre de quien hace el sticker como autor: #paquete "Mis stickers" +n\n'
+  + 'Sin autor: #paquete "Mis stickers"\n'
+  + 'Vuelve a los de siempre con: #paquete reset';
+
+function setPack(reply, body) {
+  const rest = body.trim().slice('#paquete'.length).trim();
+  if (rest.toLowerCase() === 'reset') {
+    setSetting('packName', null);
+    setSetting('packAuthor', null);
+    return reply('Listo, los stickers nuevos vuelven a salir con el paquete y el autor de siempre.');
+  }
+  const withCreator = rest.match(/^[“"]([^“”"]+)[”"]\s+\+n\s*$/i);
+  if (withCreator) {
+    const name = withCreator[1].trim();
+    if (!name) return reply('El nombre no puede quedar vacío.');
+    if (name.length > MAX_PACK_TEXT) return reply(`El nombre puede tener hasta ${MAX_PACK_TEXT} letras.`);
+    setSetting('packName', name);
+    setSetting('packAuthor', null);
+    return reply(`Listo, los stickers nuevos van a salir con:\nPaquete: ${name}\nAutor: el nombre de quien hace el sticker`);
+  }
+  const onlyName = rest.match(/^[“"]([^“”"]+)[”"]\s*$/);
+  if (onlyName) {
+    const name = onlyName[1].trim();
+    if (!name) return reply('El nombre no puede quedar vacío.');
+    if (name.length > MAX_PACK_TEXT) return reply(`El nombre puede tener hasta ${MAX_PACK_TEXT} letras.`);
+    setSetting('packName', name);
+    setSetting('packAuthor', '');
+    return reply(`Listo, los stickers nuevos van a salir con:\nPaquete: ${name}\nSin autor`);
+  }
+  const match = rest.match(/^[“"]([^“”"]+)[”"]\s+[“"]([^“”"]+)[”"]\s*$/);
+  if (!match) return reply(PACK_USAGE);
+  const [name, author] = [match[1].trim(), match[2].trim()];
+  if (!name || !author) return reply('El nombre y el autor no pueden quedar vacíos.');
+  if (name.length > MAX_PACK_TEXT || author.length > MAX_PACK_TEXT) {
+    return reply(`El nombre y el autor pueden tener hasta ${MAX_PACK_TEXT} letras cada uno.`);
+  }
+  setSetting('packName', name);
+  setSetting('packAuthor', author);
+  return reply(`Listo, los stickers nuevos van a salir con:\nPaquete: ${name}\nAutor: ${author}`);
+}
+
 const handler = async (message, sock, reply, isGroup, body) => {
+  if (body.trim().split(/\s+/, 1)[0].toLowerCase() === '#paquete') return setPack(reply, body);
   const [cmd, arg] = body.trim().toLowerCase().split(/\s+/);
   const groupCmd = { '#listagrupos': listGroups, '#permitir': permit, '#quitar': remove }[cmd];
   if (groupCmd) {
@@ -100,7 +145,7 @@ const handler = async (message, sock, reply, isGroup, body) => {
 
 module.exports = {
   command: '#grupos',
-  aliases: ['#privado', '#limite', '#listagrupos', '#permitir', '#quitar'],
+  aliases: ['#privado', '#limite', '#listagrupos', '#permitir', '#quitar', '#paquete'],
   ownerOnly: true,
   handler,
 };

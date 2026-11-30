@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const ffmpeg = require('fluent-ffmpeg');
 const webp = require('node-webpmux');
 const logger = require('../utils/logger');
+const { getSetting } = require('../config/settings');
 const { downloadContentFromMessage } = require('../utils/baileys');
 const { sendReaction, getMessageContent, unwrapMessage, filepathTemp } = require('../utils/common');
 const { sendSoundSticker } = require('../utils/soundSticker');
@@ -383,8 +384,8 @@ async function addExifMetadata(webpBuffer, creatorName) {
   try {
     const json = Buffer.from(JSON.stringify({
       'sticker-pack-id': crypto.randomBytes(32).toString('hex'),
-      'sticker-pack-name': PACK_NAME,
-      'sticker-pack-publisher': creatorName ? ` ${creatorName}` : DEFAULT_PUBLISHER,
+      'sticker-pack-name': getSetting('packName') || PACK_NAME,
+      'sticker-pack-publisher': getSetting('packAuthor') ?? (creatorName ? ` ${creatorName}` : DEFAULT_PUBLISHER),
       emojis: ['🎭'],
     }), 'utf8');
     const exif = Buffer.concat([EXIF_HEADER, json]);

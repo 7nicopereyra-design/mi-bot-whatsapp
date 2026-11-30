@@ -18,7 +18,7 @@ así que puedes abrirlos y leer lo que hacen.
   #tomp4, #recortar, #s-name y los del dueño). Nunca manda mensajes por
   su cuenta ni publica estados.
 - Los comandos del dueño (#grupos, #privado, #limite, #listagrupos,
-  #permitir y #quitar) solo funcionan con tu número personal. Si otra persona los
+  #permitir, #quitar y #paquete) solo funcionan con tu número personal. Si otra persona los
   manda, el bot no le contesta.
 - Convierte en stickers las fotos y videos que le mandan, y borra solo
   los archivos temporales.
@@ -67,7 +67,7 @@ También puedes cerrar la sesión desde WhatsApp, en Dispositivos
 vinculados.
 
 Tu número de dueño se guarda en `config/owners.json`, y lo que eliges con
-#grupos, #privado, #limite y #permitir se guarda en `config/settings.json`. Los
+#grupos, #privado, #limite, #permitir y #paquete se guarda en `config/settings.json`. Los
 dos archivos se quedan en tu teléfono o en tu PC.
 
 #### Cosas a tener en cuenta
@@ -111,6 +111,7 @@ https://github.com/user-attachments/assets/dbd03b35-76f3-4806-a1fa-f1958b2dbc60
 | `#tomp4` | Sticker animado a video |
 | `#recortar` | Recorta las dimensiones de un video a 1:1 |
 | `#s-name "paquete" "autor"` | Cambia el nombre y el autor de un sticker |
+| `#s-name "paquete"` | Cambia el nombre de un sticker y lo deja sin autor |
 
 Manda el comando junto con la foto o el video, o respondiendo a un mensaje.
 
@@ -132,10 +133,18 @@ chats privados.
 | `#listagrupos` | Muestra los grupos donde está el bot |
 | `#permitir <número>` | Hace que el bot solo funcione en los grupos que permitas |
 | `#quitar <número>` | Quita un grupo de los permitidos |
+| `#paquete "nombre" "autor"` | Cambia el paquete y el autor de los stickers que hace el bot |
+| `#paquete "nombre" +n` | Cambia el paquete y deja como autor el nombre de quien hace el sticker |
+| `#paquete "nombre"` | Cambia el paquete y deja los stickers sin autor |
+| `#paquete reset` | Vuelve al paquete y al autor de siempre |
 
 El número de `#permitir` y `#quitar` es el que aparece en `#listagrupos`.
 También puedes mandar `#permitir` o `#quitar` dentro del grupo, sin número.
 Si no hay grupos permitidos, el bot funciona en todos.
+
+Si no usas `#paquete`, los stickers salen con el paquete OPglobalBOT y con el
+nombre de quien los hizo como autor. Con `#paquete` todos salen con el
+paquete y el autor que elijas. Los stickers que ya estaban hechos no cambian.
 
 <details>
 <summary><b>Límite de uso (toca para ver)</b></summary>

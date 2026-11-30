@@ -11,7 +11,7 @@ const { checkRateLimit, rateLimitMessage, HEAVY_COMMANDS, STICKER_COMMANDS } = r
 const { isOwner, isOwnerMessage, addOwner, OWNERS } = require('./config/owner');
 const { isChatAllowed, getSetting } = require('./config/settings');
 const { findLink } = require('./utils/linkMedia');
-const { installSoundStickerSupport } = require('./utils/soundSticker');
+const { installSoundStickerSupport, rememberSoundSticker } = require('./utils/soundSticker');
 const { installSendLimiter } = require('./utils/sendLimiter');
 const { installGroupCache, cachedGroupMetadata } = require('./utils/groupCache');
 const { startTempCleaner } = require('./utils/tempCleaner');
@@ -194,6 +194,7 @@ async function handleMessage(message) {
 }
 
 async function handleMessagesUpsert({ messages, type }) {
+  for (const message of messages || []) rememberSoundSticker(message);
   if (type === 'append' || type === 'prepend') return;
   for (const message of messages || []) {
     try {

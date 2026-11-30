@@ -1,5 +1,7 @@
 'use strict';
 
+const { unwrapMessage } = require('./common');
+
 const SOUND_STICKER_FIELD = 134;
 const FUTURE_PROOF_MESSAGE_FIELD = 1;
 const STICKER_FIELD = 26;
@@ -101,6 +103,28 @@ function installSoundStickerSupport(proto, logger) {
     return msg;
   };
 
+  const StickerMessage = proto.Message.StickerMessage;
+  const originalStickerDecode = StickerMessage.decode.bind(StickerMessage);
+  StickerMessage.decode = function decode(reader, length, ...rest) {
+    let raw;
+    if (reader instanceof Uint8Array) {
+      raw = reader;
+    } else if (reader && reader.buf) {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      raw = reader.buf.subarray(reader.pos, end);
+    }
+
+    const sticker = originalStickerDecode(reader, length, ...rest);
+    if (!raw || sticker.audioMessage) return sticker;
+    try {
+      const audioBytes = findField(raw, STICKER_AUDIO_FIELD);
+      if (audioBytes) sticker.audioMessage = AudioMessage.decode(audioBytes);
+    } catch (e) {
+      logger?.warn?.(`[soundSticker] No se pudo leer el audio del sticker: ${e.message}`);
+    }
+    return sticker;
+  };
+
   installEncode(proto);
 }
 
@@ -188,7 +212,25 @@ async function sendSoundSticker(sock, jid, { sticker, audio, seconds, waveform }
 
   await sock.relayMessage(jid, content, { messageId: built.key.id });
   built.message = { stickerMessage };
+  rememberAudio(built.key.id, audioMessage);
   return built;
 }
 
-module.exports = { installSoundStickerSupport, sendSoundSticker };
+const MAX_REMEMBERED = 300;
+const rememberedAudio = new Map();
+
+function rememberAudio(id, audioMessage) {
+  if (!id || !audioMessage?.mediaKey) return;
+  rememberedAudio.delete(id);
+  rememberedAudio.set(id, audioMessage);
+  if (rememberedAudio.size > MAX_REMEMBERED) rememberedAudio.delete(rememberedAudio.keys().next().value);
+}
+
+function rememberSoundSticker(message) {
+  const sticker = unwrapMessage(message?.message)?.stickerMessage;
+  if (sticker?.audioMessage) rememberAudio(message.key?.id, sticker.audioMessage);
+}
+
+const findSoundStickerAudio = (id) => (id && rememberedAudio.get(id)) || null;
+
+module.exports = { installSoundStickerSupport, sendSoundSticker, rememberSoundSticker, findSoundStickerAudio };
