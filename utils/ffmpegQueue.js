@@ -62,12 +62,14 @@ function acquire() {
 
 function execFfmpeg(file, args, options, callback) {
   if (typeof options === 'function') { callback = options; options = {}; }
+  const { onSpawn, ...execOptions } = options || {};
   acquire().then((release) => {
     try {
-      execFile(file, args, options, (...res) => {
+      const child = execFile(file, args, execOptions, (...res) => {
         release();
         callback?.(...res);
       });
+      onSpawn?.(child);
     } catch (err) {
       release();
       callback?.(err, '', '');

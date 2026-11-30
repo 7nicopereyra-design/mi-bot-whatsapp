@@ -71,7 +71,7 @@ async function toJpeg(buffer) {
     await ffmpegRun([
       '-hide_banner', '-loglevel', 'error', '-y',
       '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${f.width}x${f.height}`, '-i', raw,
-      '-f', 'lavfi', '-i', `color=white:s=${f.canvasW}x${f.canvasH}`,
+      '-f', 'lavfi', '-i', `color=black:s=${f.canvasW}x${f.canvasH}`,
       '-filter_complex',
       `[1:v][0:v]overlay=${f.x}:${f.y}:format=auto,format=yuvj420p,split[a][b];[b]scale=72:-2[t]`,
       '-map', '[a]', '-frames:v', '1', '-q:v', '2', out,
