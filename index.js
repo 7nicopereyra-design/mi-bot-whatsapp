@@ -6,7 +6,7 @@ const pino = require('pino');
 const qrcode = require('qrcode-terminal');
 const logger = require('./utils/logger');
 require('./utils/quietSignal').installQuietSignal();
-const { getMessageContent } = require('./utils/common');
+const { getMessageContent, isDualUploadCopy } = require('./utils/common');
 const { checkRateLimit, rateLimitMessage, HEAVY_COMMANDS, STICKER_COMMANDS } = require('./utils/rateLimit');
 const { isOwner, isOwnerMessage, addOwner, OWNERS } = require('./config/owner');
 const { isChatAllowed, getSetting } = require('./config/settings');
@@ -15,6 +15,7 @@ const { installSoundStickerSupport, rememberSoundSticker } = require('./utils/so
 const { installSendLimiter } = require('./utils/sendLimiter');
 const { installGroupCache, cachedGroupMetadata } = require('./utils/groupCache');
 const { startTempCleaner } = require('./utils/tempCleaner');
+const { installPendingProgress } = require('./utils/pendingProgress');
 const { installFluentFfmpegQueue, runWithPriority } = require('./utils/ffmpegQueue');
 installFluentFfmpegQueue();
 
@@ -201,11 +202,12 @@ async function handleMessage(message) {
 }
 
 const OFFLINE_MAX_AGE_S = 120;
+let connectStartedAt = Date.now();
 
 function isRecent(message) {
   const ts = message?.messageTimestamp;
   const t = Number(typeof ts?.toNumber === 'function' ? ts.toNumber() : ts);
-  return t > 0 && Date.now() / 1000 - t <= OFFLINE_MAX_AGE_S;
+  return t > 0 && connectStartedAt / 1000 - t <= OFFLINE_MAX_AGE_S;
 }
 
 const handledIds = new Set();
@@ -225,7 +227,7 @@ async function handleMessagesUpsert({ messages, type }) {
   if (type !== 'notify' && type !== 'append') return;
   for (const message of messages || []) {
     if (type === 'append' && !isRecent(message)) continue;
-    if (!firstTime(message)) continue;
+    if (isDualUploadCopy(message) || !firstTime(message)) continue;
     try {
       await handleMessage(message);
     } catch (e) {
@@ -281,6 +283,7 @@ async function connectToWhatsApp() {
     if (!latest?.version || latest.isLatest === false) latest = await fetchLatestBaileysVersion();
     const { version } = latest;
 
+    connectStartedAt = Date.now();
     const currentSock = makeWASocket({
       version,
       browser: Browsers.ubuntu('Chrome'),
@@ -300,6 +303,7 @@ async function connectToWhatsApp() {
     installSendLimiter(currentSock);
     trackSentMessages(currentSock);
     installGroupCache(currentSock);
+    installPendingProgress(currentSock);
     sock = currentSock;
 
     currentSock.ev.on('creds.update', saveCreds);

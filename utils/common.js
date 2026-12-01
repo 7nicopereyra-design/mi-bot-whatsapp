@@ -9,23 +9,45 @@ async function sendReaction(sock, message, emoji) {
   } catch {}
 }
 
+function unwrapOnce(m) {
+  return (
+    m.ephemeralMessage?.message ||
+    m.viewOnceMessage?.message ||
+    m.viewOnceMessageV2?.message ||
+    m.viewOnceMessageV2Extension?.message ||
+    m.documentWithCaptionMessage?.message ||
+    m.editedMessage?.message ||
+    m.associatedChildMessage?.message ||
+    m.groupStatusMessage?.message ||
+    m.groupStatusMessageV2?.message ||
+    m.botInvokeMessage?.message
+  );
+}
+
 function unwrapMessage(m) {
   for (let i = 0; i < 5 && m; i++) {
-    const inner =
-      m.ephemeralMessage?.message ||
-      m.viewOnceMessage?.message ||
-      m.viewOnceMessageV2?.message ||
-      m.viewOnceMessageV2Extension?.message ||
-      m.documentWithCaptionMessage?.message ||
-      m.editedMessage?.message ||
-      m.associatedChildMessage?.message ||
-      m.groupStatusMessage?.message ||
-      m.groupStatusMessageV2?.message ||
-      m.botInvokeMessage?.message;
+    const inner = unwrapOnce(m);
     if (!inner) break;
     m = inner;
   }
   return m;
+}
+
+const MEDIA_ALBUM = 1;
+const MEDIA_KEYS = ['imageMessage', 'videoMessage'];
+
+function isDualUploadCopy(message) {
+  let m = message?.message;
+  for (let i = 0; i < 6 && m; i++) {
+    const assoc = m.messageContextInfo?.messageAssociation;
+    if (assoc?.parentMessageKey?.id && assoc.associationType !== MEDIA_ALBUM) return true;
+    for (const k of MEDIA_KEYS) {
+      const paired = Number(m[k]?.contextInfo?.pairedMediaType);
+      if (paired > 0 && paired % 2 === 0) return true;
+    }
+    m = unwrapOnce(m);
+  }
+  return false;
 }
 
 function getMessageContent(message) {
@@ -49,4 +71,4 @@ function filepathTemp(prefix, ext = '.tmp') {
   return path.join(dir, name);
 }
 
-module.exports = { sendReaction, getMessageContent, unwrapMessage, filepathTemp };
+module.exports = { sendReaction, getMessageContent, unwrapMessage, isDualUploadCopy, filepathTemp };
