@@ -25,7 +25,7 @@ body:
     id: actualizado
     attributes:
       label: ¿Actualizaste el bot antes de que pasara?
-      description: Al abrir el bot con `bash start.sh` te pregunta si quieres actualizar.
+      description: Al abrir el bot (`cd ~/botstickers && bash start.sh` en Termux o `iniciar.bat` en Windows) te pregunta si quieres actualizar.
       options:
         - Sí, está actualizado
         - No
@@ -50,9 +50,7 @@ body:
     id: que-paso
     attributes:
       label: Cuéntanos qué pasó
-      description: Qué comando mandaste (por ejemplo `#s`), en grupo o en privado, y qué esperabas que pasara.
-      placeholder: Mandé un video con #s en un grupo y el bot no hizo nada.
-    validations:
+      description: Qué comando mandaste (por ejemplo `#s`), en grupo o en privado, y qué esperabas que pasara.    validations:
       required: true
 
   - type: textarea
