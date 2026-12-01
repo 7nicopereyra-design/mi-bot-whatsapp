@@ -208,11 +208,24 @@ function isRecent(message) {
   return t > 0 && Date.now() / 1000 - t <= OFFLINE_MAX_AGE_S;
 }
 
+const handledIds = new Set();
+const MAX_HANDLED_IDS = 1000;
+
+function firstTime(message) {
+  const id = message?.key?.id;
+  if (!id) return true;
+  if (handledIds.has(id)) return false;
+  handledIds.add(id);
+  if (handledIds.size > MAX_HANDLED_IDS) handledIds.delete(handledIds.values().next().value);
+  return true;
+}
+
 async function handleMessagesUpsert({ messages, type }) {
   for (const message of messages || []) rememberSoundSticker(message);
   if (type !== 'notify' && type !== 'append') return;
   for (const message of messages || []) {
     if (type === 'append' && !isRecent(message)) continue;
+    if (!firstTime(message)) continue;
     try {
       await handleMessage(message);
     } catch (e) {
