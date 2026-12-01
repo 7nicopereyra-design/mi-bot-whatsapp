@@ -161,7 +161,7 @@ Para activarlos, manda `#limite on`.
 | Límite | Qué pasa si alguien se pasa |
 | --- | --- |
 | 1 s entre un comando y otro | El bot espera ese segundo y luego lo hace |
-| 5 s entre conversiones pesadas (`#s+a`, `#tomp4`, `#recortar`, `#s <link>`) | Avisa cuánto falta |
+| 5 s entre conversiones pesadas (`#s+a`, `#tomp4`, `#recortar`, `#s <link>`) | El bot espera esos segundos y luego lo hace |
 | 10 comandos cada 10 s por persona (siempre activo) | Avisa cuánto falta |
 | 6 conversiones pesadas por minuto | Avisa cuánto falta |
 | 40 stickers por hora por persona | Avisa en cuántos minutos puede hacer más |
@@ -359,6 +359,19 @@ cd ~/botstickers && git checkout . && git pull && bash start.sh
 
 No pierdes la sesión ni tus ajustes: la carpeta `baileys_auth_info`,
 `config/owners.json` y `config/settings.json` no se tocan al actualizar.
+
+### Si el bot deja de responder cuando sales de Termux
+
+Android cierra las apps que están en segundo plano para ahorrar batería. Si
+cierra Termux, el bot deja de responder, y cuando lo vuelves a abrir ya no
+contesta los comandos de hace más de 2 minutos. Para evitarlo:
+
+- Cuando Termux pregunte "¿Dejar de optimizar el uso de la batería?", toca
+  "Aceptar". Si ya lo cancelaste, ve a Ajustes → Aplicaciones → Termux →
+  Batería y elige "Sin restricciones".
+- Deja la pestaña de Termux abierta. No la cierres desde las apps recientes.
+- En las notificaciones debe aparecer Termux con "wake lock held". Si no
+  aparece, toca "Acquire wakelock" en esa notificación.
 
 ### Problemas de conexión o volver a vincular
 

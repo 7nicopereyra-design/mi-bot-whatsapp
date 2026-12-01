@@ -7,18 +7,21 @@ const OPTIONS = {
     on: 'Listo, el bot ya funciona en grupos.',
     off: 'Listo, el bot ya no funciona en grupos. Tú lo puedes seguir usando.',
     status: (on) => `El bot ${on ? 'funciona' : 'no funciona'} en grupos.`,
+    already: { on: 'El bot ya funcionaba en grupos.', off: 'El bot ya estaba apagado en grupos.' },
   },
   '#privado': {
     key: 'private',
     on: 'Listo, el bot ya funciona en chats privados.',
     off: 'Listo, el bot ya no funciona en chats privados. Tú lo puedes seguir usando.',
     status: (on) => `El bot ${on ? 'funciona' : 'no funciona'} en chats privados.`,
+    already: { on: 'El bot ya funcionaba en chats privados.', off: 'El bot ya estaba apagado en chats privados.' },
   },
   '#limite': {
     key: 'rateLimit',
     on: 'Listo, el límite de comandos está activado.',
     off: 'Listo, quité el límite de comandos. Solo queda el de 10 comandos cada 10 s por persona, que protege el número. Actívalo otra vez con "#limite on".',
     status: (on) => `El límite de comandos está ${on ? 'activado' : 'desactivado'}.`,
+    already: { on: 'El límite de comandos ya estaba activado.', off: 'El límite de comandos ya estaba quitado. Actívalo con "#limite on".' },
   },
 };
 
@@ -137,6 +140,7 @@ const handler = async (message, sock, reply, isGroup, body) => {
   }
   const opt = OPTIONS[cmd];
   if (arg === 'on' || arg === 'off') {
+    if ((getSetting(opt.key) !== false) === (arg === 'on')) return reply(opt.already[arg]);
     setSetting(opt.key, arg === 'on');
     return reply(opt[arg]);
   }

@@ -445,6 +445,8 @@ async function stickerFromLink({ message, sock, reply, fail, link, body, withSou
   try {
     await sendReaction(sock, message, '⏳');
     const { body: cleanBody, full } = parseLinkBody(body);
+    const host = (() => { try { return new URL(link).hostname.replace(/^www\./, ''); } catch { return 'link'; } })();
+    logCreating(message, `${withSound ? 'con sonido ' : ''}desde ${host}`, parseOverlayText(cleanBody));
     const downloaded = await downloadLink(link);
     input = downloaded.file;
     if (withSound && !downloaded.isVideo) return await fail('#s+a es para videos con audio. Ese link es una imagen.');
@@ -467,6 +469,24 @@ async function stickerFromLink({ message, sock, reply, fail, link, body, withSou
   }
 }
 
+function stickerKind(media, withSound) {
+  if (withSound) return 'de video con sonido';
+  if (!media.isVideo) return 'de imagen';
+  return media.content.gifPlayback ? 'de gif' : 'de video';
+}
+
+function logCommandOnce(message, detail) {
+  if (message.commandLogged) return;
+  message.commandLogged = true;
+  const parts = [message.commandLog, detail].filter(Boolean);
+  if (parts.length) logger.info(parts.join(' → '));
+}
+
+function logCreating(message, kind, overlayText) {
+  const text = overlayText ? ` con texto "${overlayText}"` : '';
+  logCommandOnce(message, `creando sticker ${kind}${text}`);
+}
+
 const queueReply = (reply) => (ahead) => reply(
   `Hay ${ahead} ${ahead === 1 ? 'archivo' : 'archivos'} antes que el tuyo. Tu sticker sale en un momento.`,
 );
@@ -481,6 +501,7 @@ const handler = async (message, sock, reply) => {
   const creatorName = message.pushName || senderId.split('@')[0];
 
   const fail = async (text) => {
+    logCommandOnce(message, text);
     await sendReaction(sock, message, '❌');
     return reply(text);
   };
@@ -504,6 +525,7 @@ const handler = async (message, sock, reply) => {
   activeJobs++;
 
   const input = filepathTemp('stk_in', `.${media.ext}`);
+  logCreating(message, stickerKind(media, withSound), parseOverlayText(body));
   try {
     await sendReaction(sock, message, '⏳');
     const buffer = await downloadMedia(media.content, media.type);
@@ -524,4 +546,12 @@ const handler = async (message, sock, reply) => {
   }
 };
 
-module.exports = { command: '#s', aliases: ['#sticker', '#stiker', '#s+a'], handler };
+const loggedHandler = async (message, ...rest) => {
+  try {
+    return await handler(message, ...rest);
+  } finally {
+    logCommandOnce(message);
+  }
+};
+
+module.exports = { command: '#s', aliases: ['#sticker', '#stiker', '#s+a'], handler: loggedHandler, logsCommand: true };

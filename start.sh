@@ -189,6 +189,8 @@ export FFMPEG_MAX_CONCURRENT="${FFMPEG_MAX_CONCURRENT:-3}"
 
 [ -t 1 ] && { clear 2>/dev/null || printf '\033c'; }
 
+command -v termux-wake-lock >/dev/null && echo "Para que el bot no se cierre al salir de Termux: si Android pregunta por la batería, toca Aceptar y deja la pestaña de Termux abierta."
+
 while true; do
   node index.js
   echo "El bot se cerró. Reiniciando en 5 s (Ctrl+C para salir)."

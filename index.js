@@ -149,11 +149,24 @@ function trackSentMessages(s) {
 }
 
 const COOLDOWN_RETRIES = 15;
+const WAIT_REASONS = new Set(['cooldown', 'heavyCooldown']);
 
 function limitId(key, senderId) {
   const phone = [key?.participantAlt, key?.remoteJidAlt, key?.senderPn, senderId]
     .find((jid) => typeof jid === 'string' && jid.endsWith('@s.whatsapp.net'));
   return (phone || senderId).replace(/:\d+@/, '@');
+}
+
+const MAX_LOGGED_TEXT = 100;
+
+async function describeCommand(message, body, isGroup) {
+  let where = 'privado';
+  if (isGroup) {
+    const meta = await cachedGroupMetadata(message.key.remoteJid);
+    where = `"${meta?.subject || 'grupo'}"`;
+  }
+  const text = body.replace(/\s+/g, ' ').slice(0, MAX_LOGGED_TEXT);
+  return `En ${where}: ${text}`;
 }
 
 async function handleMessage(message) {
@@ -172,7 +185,8 @@ async function handleMessage(message) {
   const isGroup = chatId.endsWith('@g.us');
   const senderId = (message.key.participant || chatId).replace(/:\d+@/, '@');
   const owner = fromMe || isOwnerMessage(message.key, senderId);
-  if (!owner && (plugin.ownerOnly || !isChatAllowed(isGroup, chatId))) return;
+  const commandLog = await describeCommand(message, body, isGroup);
+  if (!owner && (plugin.ownerOnly || !isChatAllowed(isGroup, chatId))) return logger.info(commandLog);
 
   const reply = async (txt) => {
     try {
@@ -191,14 +205,18 @@ async function handleMessage(message) {
     full: getSetting('rateLimit') !== false,
   });
   let limit = checkLimit();
-  for (let i = 0; i < COOLDOWN_RETRIES && limit.limited && limit.reason === 'cooldown'; i++) {
+  for (let i = 0; i < COOLDOWN_RETRIES && limit.limited && WAIT_REASONS.has(limit.reason); i++) {
     await new Promise((r) => setTimeout(r, limit.remaining * 1000));
     limit = checkLimit();
   }
   if (limit.limited) {
+    logger.info(commandLog);
     if (limit.notify) await reply(rateLimitMessage(limit));
     return;
   }
+
+  if (plugin.logsCommand) message.commandLog = commandLog;
+  else logger.info(commandLog);
 
   try {
     const run = () => plugin.handler(message, sock, reply, isGroup, body);

@@ -166,7 +166,7 @@ number. To turn them on, send `#limite on`.
 | Limit | What happens if someone goes over it |
 | --- | --- |
 | 1 s between commands | The bot waits that second, then runs it |
-| 5 s between heavy conversions (`#s+a`, `#tomp4`, `#recortar`, `#s <link>`) | It says how long to wait |
+| 5 s between heavy conversions (`#s+a`, `#tomp4`, `#recortar`, `#s <link>`) | The bot waits those seconds, then runs it |
 | 10 commands every 10 s per person (always on) | It says how long to wait |
 | 6 heavy conversions per minute | It says how long to wait |
 | 40 stickers per hour per person | It says in how many minutes they can make more |
@@ -368,6 +368,19 @@ cd ~/botstickers && git checkout . && git pull && bash start.sh
 You don't lose the session or your settings: the `baileys_auth_info`
 folder, `config/owners.json` and `config/settings.json` aren't touched
 when updating.
+
+### If the bot stops replying when you leave Termux
+
+Android closes apps running in the background to save battery. If it closes
+Termux, the bot stops replying, and when you open it again it no longer
+answers commands older than 2 minutes. To avoid it:
+
+- When Termux asks whether to stop optimizing battery usage, tap
+  "Allow". If you already cancelled it, go to Settings → Apps → Termux →
+  Battery and choose "Unrestricted".
+- Leave the Termux tab open. Don't close it from the recent apps.
+- Termux should show up in your notifications with "wake lock held". If it
+  doesn't, tap "Acquire wakelock" in that notification.
 
 ### Connection problems or linking again
 
