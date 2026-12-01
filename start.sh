@@ -16,14 +16,28 @@ if [ "$IS_TERMUX" = 1 ] && case "$HERE" in /storage/*|/sdcard/*|/mnt/*) true;; *
   exec bash "$DEST/start.sh"
 fi
 
+start_time() {
+  local stat
+  stat=$(cat "/proc/$1/stat" 2>/dev/null) || return 1
+  stat=${stat##*) }
+  set -- $stat
+  echo "${20}"
+}
+
 stop_old_copy() {
   [ -d /proc ] || return
-  local here dir pid cmd found="" alive=""
+  local here dir pid cmd mine theirs found="" alive=""
   here=$(pwd -P)
+  mine=$(start_time $$) || mine=""
   for dir in /proc/[0-9]*; do
     pid=${dir#/proc/}
     [ "$pid" = "$$" ] || [ "$pid" = "$PPID" ] && continue
     [ "$(readlink "$dir/cwd" 2>/dev/null)" = "$here" ] || continue
+    if [ -n "$mine" ]; then
+      theirs=$(start_time "$pid") || continue
+      [ "$theirs" -gt "$mine" ] && continue
+      [ "$theirs" -eq "$mine" ] && [ "$pid" -gt "$$" ] && continue
+    fi
     cmd=$(tr '\0' ' ' < "$dir/cmdline" 2>/dev/null)
     case "$cmd" in
       *node*" index.js"*|*"bash "*"start.sh"*) found="$found $pid" ;;
