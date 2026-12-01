@@ -160,7 +160,7 @@ Para activarlos, manda `#limite on`.
 
 | Límite | Qué pasa si alguien se pasa |
 | --- | --- |
-| 1 s entre un comando y otro | El bot ignora el comando |
+| 1 s entre un comando y otro | El bot espera ese segundo y luego lo hace |
 | 5 s entre conversiones pesadas (`#s+a`, `#tomp4`, `#recortar`, `#s <link>`) | Avisa cuánto falta |
 | 10 comandos cada 10 s por persona (siempre activo) | Avisa cuánto falta |
 | 6 conversiones pesadas por minuto | Avisa cuánto falta |

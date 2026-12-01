@@ -165,7 +165,7 @@ number. To turn them on, send `#limite on`.
 
 | Limit | What happens if someone goes over it |
 | --- | --- |
-| 1 s between commands | The bot ignores the command |
+| 1 s between commands | The bot waits that second, then runs it |
 | 5 s between heavy conversions (`#s+a`, `#tomp4`, `#recortar`, `#s <link>`) | It says how long to wait |
 | 10 commands every 10 s per person (always on) | It says how long to wait |
 | 6 heavy conversions per minute | It says how long to wait |

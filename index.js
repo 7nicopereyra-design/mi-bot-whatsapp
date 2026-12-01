@@ -148,6 +148,8 @@ function trackSentMessages(s) {
   };
 }
 
+const COOLDOWN_RETRIES = 15;
+
 function limitId(key, senderId) {
   const phone = [key?.participantAlt, key?.remoteJidAlt, key?.senderPn, senderId]
     .find((jid) => typeof jid === 'string' && jid.endsWith('@s.whatsapp.net'));
@@ -180,7 +182,7 @@ async function handleMessage(message) {
     }
   };
 
-  const limit = checkRateLimit(limitId(message.key, senderId), {
+  const checkLimit = () => checkRateLimit(limitId(message.key, senderId), {
     chatId,
     isGroup,
     heavy: HEAVY_COMMANDS.has(cmd) || (STICKER_COMMANDS.has(cmd) && !!findLink(body)),
@@ -188,6 +190,11 @@ async function handleMessage(message) {
     exempt: owner,
     full: getSetting('rateLimit') !== false,
   });
+  let limit = checkLimit();
+  for (let i = 0; i < COOLDOWN_RETRIES && limit.limited && limit.reason === 'cooldown'; i++) {
+    await new Promise((r) => setTimeout(r, limit.remaining * 1000));
+    limit = checkLimit();
+  }
   if (limit.limited) {
     if (limit.notify) await reply(rateLimitMessage(limit));
     return;
