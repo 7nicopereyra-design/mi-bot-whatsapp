@@ -49,7 +49,7 @@ if errorlevel 1 (
   goto skipupdate
 )
 set "BEHIND="
-for /f %%n in ('git rev-list --count HEAD..@{u} 2^>nul') do set "BEHIND=%%n"
+for /f %%n in ('git rev-list --count HEAD..@{u} -- . ":(exclude).github" ":(exclude)*.md" 2^>nul') do set "BEHIND=%%n"
 if not defined BEHIND goto skipupdate
 if "%BEHIND%"=="0" (
   echo El bot está actualizado.
@@ -57,7 +57,7 @@ if "%BEHIND%"=="0" (
 )
 echo.
 echo Hay una actualización del bot (%BEHIND% cambios):
-git --no-pager log --format="  - %%s" -n 10 HEAD..@{u} <nul
+git --no-pager log --format="  - %%s" -n 10 HEAD..@{u} -- . ":(exclude).github" ":(exclude)*.md" <nul
 set "TRIES=0"
 :askupdate
 set /a TRIES+=1

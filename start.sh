@@ -96,14 +96,14 @@ check_update() {
   fi
   local upstream behind answer old_head
   upstream=$(git rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null) || return
-  behind=$(git rev-list --count "HEAD..$upstream" 2>/dev/null)
+  behind=$(git rev-list --count "HEAD..$upstream" -- . ':(exclude).github' ':(exclude)*.md' 2>/dev/null)
   if [ "${behind:-0}" -eq 0 ]; then
     echo "El bot está actualizado."
     return
   fi
   echo ""
   echo "Hay una actualización del bot ($behind cambios):"
-  git log --format='  - %s' -n 10 "HEAD..$upstream"
+  git log --format='  - %s' -n 10 "HEAD..$upstream" -- . ':(exclude).github' ':(exclude)*.md'
   while true; do
     printf "¿Quieres actualizar ahora? Escribe si o no y presiona Enter: "
     read -r answer || answer=no

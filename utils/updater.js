@@ -51,6 +51,7 @@ function saveState(sha, files) {
 }
 
 const isProtected = (file) => PROTECTED.some((p) => file.startsWith(p));
+const isQuiet = (file) => file.startsWith('.github/') || file.endsWith('.md');
 
 function ask(question) {
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
@@ -100,7 +101,7 @@ async function main() {
   const names = new Set(files.map((f) => f.path));
   const removed = (state.files || []).filter((f) => !names.has(f) && !isProtected(f) && fs.existsSync(path.join(ROOT, f)));
 
-  if (!changed.length && !removed.length) {
+  if (![...changed.map((f) => f.path), ...removed].some((f) => !isQuiet(f))) {
     saveState(sha, [...names]);
     console.log('El bot está actualizado.');
     return 0;

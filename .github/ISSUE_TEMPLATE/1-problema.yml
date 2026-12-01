@@ -50,7 +50,8 @@ body:
     id: que-paso
     attributes:
       label: Cuéntanos qué pasó
-      description: Qué comando mandaste (por ejemplo `#s`), en grupo o en privado, y qué esperabas que pasara.    validations:
+      description: Qué comando mandaste (por ejemplo `#s`), en grupo o en privado, y qué esperabas que pasara.
+    validations:
       required: true
 
   - type: textarea
