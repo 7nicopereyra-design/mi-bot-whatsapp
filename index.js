@@ -221,6 +221,7 @@ async function connectToWhatsApp() {
   connectionInProgress = true;
 
   try {
+    const baileys = await import('@whiskeysockets/baileys');
     const {
       default: makeWASocket,
       useMultiFileAuthState,
@@ -229,7 +230,7 @@ async function connectToWhatsApp() {
       makeCacheableSignalKeyStore,
       Browsers,
       proto,
-    } = await import('@whiskeysockets/baileys');
+    } = baileys;
     installSoundStickerSupport(proto, logger);
 
     const baileysLogger = pino({ level: 'silent' });
@@ -244,7 +245,12 @@ async function connectToWhatsApp() {
       pairingNumber = await askPairingNumber();
       await askOwnerNumber();
     }
-    const { version } = await fetchLatestBaileysVersion();
+    let latest = null;
+    if (typeof baileys.fetchLatestWaWebVersion === 'function') {
+      try { latest = await baileys.fetchLatestWaWebVersion(); } catch { latest = null; }
+    }
+    if (!latest?.version || latest.isLatest === false) latest = await fetchLatestBaileysVersion();
+    const { version } = latest;
 
     const currentSock = makeWASocket({
       version,
