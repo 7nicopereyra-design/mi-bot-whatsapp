@@ -4,6 +4,8 @@ const MAX_BAR = 20;
 const MIN_BAR = 5;
 const DRAW_GAP_MS = 150;
 const COUNTED_TAGS = new Set(['message', 'receipt', 'notification', 'call']);
+const IDLE_STOP_MS = 15000;
+const DONE_STOP_MS = 2000;
 const CLEAR_LINE = '\r\x1b[K';
 
 function previewTotal(node) {
@@ -22,6 +24,12 @@ function installPendingProgress(sock) {
   let lastDraw = 0;
   let line = '';
   let patched = false;
+  let idleTimer = null;
+
+  const stopLater = (ms) => {
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(stop, ms);
+  };
 
   const render = () => {
     const cols = (process.stdout.columns || 80) - 1;
@@ -64,24 +72,27 @@ function installPendingProgress(sock) {
     rawWrite(`${CLEAR_LINE}${line}`);
   };
 
-  const stop = () => {
+  function stop() {
+    clearTimeout(idleTimer);
     if (!active) return;
     active = false;
     if (line) rawWrite(CLEAR_LINE);
     line = '';
     unpatch();
-  };
+  }
 
   sock.ws.on('CB:ib,,offline_preview', (node) => {
     total = previewTotal(node);
     draw(true);
+    stopLater(IDLE_STOP_MS);
   });
 
   sock.ws.on('frame', (node) => {
     if (!active || !total) return;
     if (node?.attrs?.offline == null && !COUNTED_TAGS.has(node?.tag)) return;
     done++;
-    draw();
+    draw(done >= total);
+    stopLater(done >= total ? DONE_STOP_MS : IDLE_STOP_MS);
   });
 
   sock.ev.on('connection.update', ({ connection, receivedPendingNotifications }) => {
