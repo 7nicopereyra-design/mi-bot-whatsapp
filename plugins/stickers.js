@@ -433,7 +433,7 @@ async function makeAndSendSticker({ sock, message, reply, input, isVideo, overla
 /** #s <link> [completo] ["texto"]: baja el video del link y lo vuelve sticker centrado. */
 async function stickerFromLink({ message, sock, reply, fail, link, body, withSound, creatorName }) {
   const sender = message.key.participant || message.key.remoteJid;
-  const missing = missingToolMsg(link);
+  const missing = await missingToolMsg(link);
   if (missing) {
     if (toldMissing.has(`${sender}|${missing}`)) return sendReaction(sock, message, '❌');
     toldMissing.add(`${sender}|${missing}`);

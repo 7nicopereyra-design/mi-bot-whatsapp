@@ -17,7 +17,7 @@ const OPTIONS = {
   '#limite': {
     key: 'rateLimit',
     on: 'Listo, el límite de comandos está activado.',
-    off: 'Listo, quité el límite de comandos. Ahora todos pueden usar el bot sin esperar. Actívalo otra vez con "#limite on".',
+    off: 'Listo, quité el límite de comandos. Solo queda el de 10 comandos cada 10 s por persona, que protege el número. Actívalo otra vez con "#limite on".',
     status: (on) => `El límite de comandos está ${on ? 'activado' : 'desactivado'}.`,
   },
 };

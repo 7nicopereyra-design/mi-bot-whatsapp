@@ -131,7 +131,7 @@ or private chats.
 | --- | --- |
 | `#grupos on` / `#grupos off` | Lets the bot work in groups or not |
 | `#privado on` / `#privado off` | Lets the bot work in private chats or not |
-| `#limite on` / `#limite off` | Turns the command limit on or off for everyone |
+| `#limite on` / `#limite off` | Turns the command limit on or off for everyone (off by default) |
 | `#listagrupos` | Shows the groups the bot is in |
 | `#permitir <number>` | Makes the bot work only in the groups you allow |
 | `#quitar <number>` | Removes a group from the allowed list |
@@ -158,29 +158,33 @@ That gives WhatsApp fewer reasons to treat it as spam and keeps the phone
 from getting overloaded. It also stops a single person from keeping the
 bot busy all the time.
 
-These limits matter most if you decide to let more people use the bot,
-for example in big groups or if you share its number. If only you or a
-small group you trust use it, you'll barely notice them.
+The limit of 10 commands every 10 s per person is always on to protect
+the number. The rest are off by default. They matter most if you decide
+to let more people use the bot, for example in a group or if you share its
+number. To turn them on, send `#limite on`.
 
 | Limit | What happens if someone goes over it |
 | --- | --- |
-| 3 s between commands | The bot ignores the command |
-| 15 s between heavy conversions (`#s+a`, `#tomp4`, `#recortar`, `#s <link>`) | The bot ignores the command |
-| 10 commands every 10 s per person | It says how long to wait |
-| 3 heavy conversions per minute | It says how long to wait |
-| 10 stickers per hour per person | It says in how many minutes they can make more |
+| 1 s between commands | The bot ignores the command |
+| 5 s between heavy conversions (`#s+a`, `#tomp4`, `#recortar`, `#s <link>`) | It says how long to wait |
+| 10 commands every 10 s per person (always on) | It says how long to wait |
+| 6 heavy conversions per minute | It says how long to wait |
+| 40 stickers per hour per person | It says in how many minutes they can make more |
 | 25 commands every 10 s in the same group | It says in the group how long to wait |
 
-The warning is sent only once. Until the time is up, the bot ignores that
-person's commands without replying.
+The limits count the last 10 s, 1 min or 1 hour from now, so they free
+up little by little. The warning is sent at most once every 30 s per
+person. Between warnings, the bot ignores that person's commands without
+replying. The same person counts the same whether WhatsApp sends their
+number or a hidden ID (LID).
 
 None of these limits apply to the owner, and the owner's commands don't
 count toward the group limit.
 
-With `#limite off` you turn these limits off for everyone, and with
-`#limite on` you turn them back on. Even when they're off, the bot still
-waits a little between each message and sticker it sends, and never sends
-more than 20 stickers per minute. That can't be turned off, because it's
+With `#limite on` you turn them on for everyone, and with `#limite off`
+you turn them off again. Even when they're off, the limit of 10 commands
+every 10 s stays on, and the bot still waits a little between each message
+and sticker it sends, and never sends more than 20 stickers per minute. That can't be turned off, because it's
 what protects the number from a ban the most.
 
 </details>
@@ -220,12 +224,16 @@ Copy and paste each line separately.
 Termux:
 
 ```
-pkg install -y yt-dlp python
+pkg install -y python
 ```
 
 ```
-pip install instaloader
+pip install -U yt-dlp instaloader
 ```
+
+Don't install yt-dlp with `pkg install yt-dlp`: that version is usually old
+and YouTube blocks it. If YouTube links stop working, update it with
+`pip install -U yt-dlp` (on Windows: `winget upgrade yt-dlp.yt-dlp`).
 
 Windows (cmd or PowerShell):
 
@@ -301,6 +309,16 @@ pkg update -y && pkg upgrade -y && pkg install -y git && git clone https://githu
 The first time, it installs everything it needs and asks how to link the
 bot: `1` with a code or `2` with a QR.
 
+If you get `dpkg was interrupted, you must manually run 'dpkg --configure -a'`,
+a previous Termux install stopped halfway. Copy this and then paste the
+install command again:
+
+```bash
+dpkg --configure -a
+```
+
+If it asks something with `[Y/I/N/O/D/Z]`, type `Y` and press Enter.
+
 ### Stop the bot
 
 Press `CTRL` + `C` (the `CTRL` key is in the row of keys above the
@@ -331,10 +349,20 @@ copy before starting. That way there are never two copies at once.
 
 ### Update the bot
 
-When there's a new version, stop the bot and type:
+Every time you start the bot with `bash start.sh`, it checks for a new
+version and asks if you want to update. Type `si` and Enter.
+
+To update by hand, stop the bot and type:
 
 ```bash
-cd ~/botstickers && git pull && npm install --omit=dev --no-audit --no-fund && bash start.sh
+cd ~/botstickers && git pull && bash start.sh
+```
+
+If it says it couldn't update because you changed the bot's files,
+discard those changes and update:
+
+```bash
+cd ~/botstickers && git checkout . && git pull && bash start.sh
 ```
 
 You don't lose the session or your settings: the `baileys_auth_info`
@@ -396,8 +424,13 @@ Open `iniciar.bat` again. You don't need to link it again.
 
 ### Update the bot
 
-Stop the bot, download the ZIP again and unzip it. Copy the
-`baileys_auth_info` folder and the `config/owners.json` and
+Every time you open `iniciar.bat`, it checks for a new version and asks
+if you want to update. Type `si` and Enter. You keep your session and
+settings.
+
+If `iniciar.bat` never says "Buscando actualizaciones...", you have an
+old version and need to update by hand once: stop the bot, download the
+ZIP again and unzip it. Copy the `baileys_auth_info` folder and the `config/owners.json` and
 `config/settings.json` files from the old folder into the new one, and
 open `iniciar.bat`. If `config/settings.json` doesn't exist, it's because
 you never used the owner commands.

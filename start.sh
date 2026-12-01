@@ -142,9 +142,26 @@ fi
 
 if ! command -v yt-dlp >/dev/null && [ ! -x bin/yt-dlp ] && [ -z "$YTDLP_PATH" ]; then
   if [ "$IS_TERMUX" = 1 ]; then
-    echo "Opcional: para hacer stickers desde links (#s <link>) instala yt-dlp: pkg install -y yt-dlp"
+    echo "Opcional: para hacer stickers desde links (#s <link>) instala yt-dlp: pkg install -y python && pip install -U yt-dlp"
   else
     echo "Opcional: para hacer stickers desde links (#s <link>) instala yt-dlp."
+  fi
+fi
+
+YTDLP_BIN="${YTDLP_PATH:-$( [ -x bin/yt-dlp ] && echo bin/yt-dlp || command -v yt-dlp)}"
+if [ -n "$YTDLP_BIN" ]; then
+  YTDLP_VER=$("$YTDLP_BIN" --version 2>/dev/null | head -1)
+  YTDLP_DATE=$(echo "$YTDLP_VER" | grep -oE '^[0-9]{4}\.[0-9]{2}\.[0-9]{2}' | tr -d .)
+  if [ -n "$YTDLP_DATE" ]; then
+    AGE_DAYS=$(node -e 'const d=process.argv[1];console.log(Math.floor((Date.now()-Date.UTC(+d.slice(0,4),+d.slice(4,6)-1,+d.slice(6,8)))/864e5))' "$YTDLP_DATE" 2>/dev/null)
+    if [ "${AGE_DAYS:-0}" -gt 60 ]; then
+      echo "Tu yt-dlp ($YTDLP_VER) está viejo y YouTube puede bloquearlo."
+      if [ "$IS_TERMUX" = 1 ]; then
+        echo "Actualízalo con: pip install -U yt-dlp"
+      else
+        echo "Actualízalo con: pip install -U yt-dlp  (o winget upgrade yt-dlp.yt-dlp)"
+      fi
+    fi
   fi
 fi
 

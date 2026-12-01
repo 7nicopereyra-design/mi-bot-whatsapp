@@ -16,7 +16,12 @@ function unwrapMessage(m) {
       m.viewOnceMessage?.message ||
       m.viewOnceMessageV2?.message ||
       m.viewOnceMessageV2Extension?.message ||
-      m.documentWithCaptionMessage?.message;
+      m.documentWithCaptionMessage?.message ||
+      m.editedMessage?.message ||
+      m.associatedChildMessage?.message ||
+      m.groupStatusMessage?.message ||
+      m.groupStatusMessageV2?.message ||
+      m.botInvokeMessage?.message;
     if (!inner) break;
     m = inner;
   }

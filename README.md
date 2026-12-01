@@ -129,7 +129,7 @@ chats privados.
 | --- | --- |
 | `#grupos on` / `#grupos off` | Deja que el bot funcione o no en grupos |
 | `#privado on` / `#privado off` | Deja que el bot funcione o no en chats privados |
-| `#limite on` / `#limite off` | Activa o quita el límite de comandos para todos |
+| `#limite on` / `#limite off` | Activa o quita el límite de comandos para todos (viene apagado) |
 | `#listagrupos` | Muestra los grupos donde está el bot |
 | `#permitir <número>` | Hace que el bot solo funcione en los grupos que permitas |
 | `#quitar <número>` | Quita un grupo de los permitidos |
@@ -153,31 +153,34 @@ El bot limita cuántos comandos puede mandar cada persona y cada cuánto.
 Así WhatsApp tiene menos motivos para tomarlo como spam y el teléfono no
 se satura. También evita que una sola persona ocupe el bot todo el tiempo.
 
-Estos límites sirven sobre todo si decides que más personas usen el bot,
-por ejemplo en un grupo o si compartes su número. Si lo usas solo
-tú o un grupo pequeño, casi no se notan, y puedes apagarlos
-con `#limite off`.
+El de 10 comandos cada 10 s por persona siempre está activo para proteger
+el número. Los demás vienen apagados. Sirven sobre todo si decides que más
+personas usen el bot, por ejemplo en un grupo o si compartes su número.
+Para activarlos, manda `#limite on`.
 
 | Límite | Qué pasa si alguien se pasa |
 | --- | --- |
-| 3 s entre un comando y otro | El bot ignora el comando |
-| 15 s entre conversiones pesadas (`#s+a`, `#tomp4`, `#recortar`, `#s <link>`) | El bot ignora el comando |
-| 10 comandos cada 10 s por persona | Avisa cuánto falta |
-| 3 conversiones pesadas por minuto | Avisa cuánto falta |
-| 10 stickers por hora por persona | Avisa en cuántos minutos puede hacer más |
+| 1 s entre un comando y otro | El bot ignora el comando |
+| 5 s entre conversiones pesadas (`#s+a`, `#tomp4`, `#recortar`, `#s <link>`) | Avisa cuánto falta |
+| 10 comandos cada 10 s por persona (siempre activo) | Avisa cuánto falta |
+| 6 conversiones pesadas por minuto | Avisa cuánto falta |
+| 40 stickers por hora por persona | Avisa en cuántos minutos puede hacer más |
 | 25 comandos cada 10 s en un mismo grupo | Avisa en el grupo cuánto falta |
 
-El aviso sale una sola vez. Mientras tanto, el bot ignora los comandos de
-esa persona sin contestar.
+Los límites cuentan los últimos 10 s, 1 min o 1 hora desde ahora, así que
+se van liberando poco a poco. El aviso sale como máximo una vez cada 30 s
+por persona. Entre avisos, el bot ignora los comandos de esa persona sin
+contestar. La misma persona cuenta igual aunque WhatsApp la mande con su
+número o con un ID oculto (LID).
 
 Al dueño no le aplica ningún límite, y sus comandos no cuentan para el
 límite del grupo.
 
-Con `#limite off` quitas estos límites para todos, y con `#limite on` los
-vuelves a activar. Aunque estén apagados, el bot sigue dejando una pausa
-corta entre cada mensaje y cada sticker que manda, y nunca envía más de
-20 stickers por minuto. Eso no se puede apagar, porque es lo que más protege
-el número de un bloqueo.
+Con `#limite on` los activas para todos, y con `#limite off` los vuelves
+a quitar. Aunque estén apagados, siguen activos el límite de 10 comandos
+cada 10 s y una pausa corta entre cada mensaje y cada sticker que manda el
+bot, que nunca envía más de 20 stickers por minuto. Eso no se puede apagar,
+porque es lo que más protege el número de un bloqueo.
 
 </details>
 
@@ -213,12 +216,16 @@ Copia y pega cada línea por separado.
 Termux:
 
 ```
-pkg install -y yt-dlp python
+pkg install -y python
 ```
 
 ```
-pip install instaloader
+pip install -U yt-dlp instaloader
 ```
+
+No instales yt-dlp con `pkg install yt-dlp`: esa versión suele estar vieja y
+YouTube la bloquea. Si los links de YouTube dejan de funcionar, actualízalo
+con `pip install -U yt-dlp` (en Windows: `winget upgrade yt-dlp.yt-dlp`).
 
 Windows (cmd o PowerShell):
 
@@ -294,6 +301,16 @@ pkg update -y && pkg upgrade -y && pkg install -y git && git clone https://githu
 La primera vez instala todo lo necesario y te pregunta cómo vincular el
 bot: `1` con código o `2` con QR.
 
+Si te sale `dpkg was interrupted, you must manually run 'dpkg --configure -a'`,
+una instalación anterior de Termux se quedó a medias. Copia esto y luego
+pega otra vez el comando de instalación:
+
+```bash
+dpkg --configure -a
+```
+
+Si te pregunta algo con `[Y/I/N/O/D/Z]`, escribe `Y` y presiona Enter.
+
 ### Detener el bot
 
 Presiona `CTRL` + `C` (la tecla `CTRL` está en la fila de teclas de
@@ -324,10 +341,20 @@ antes de iniciar. Así nunca quedan dos copias a la vez.
 
 ### Actualizar el bot
 
-Cuando haya una versión nueva, detén el bot y escribe:
+Cada vez que inicias el bot con `bash start.sh`, revisa si hay una
+versión nueva y te pregunta si quieres actualizar. Escribe `si` y Enter.
+
+Para actualizar a mano, detén el bot y escribe:
 
 ```bash
-cd ~/botstickers && git pull && npm install --omit=dev --no-audit --no-fund && bash start.sh
+cd ~/botstickers && git pull && bash start.sh
+```
+
+Si dice que no se pudo actualizar porque cambiaste archivos del bot,
+descarta esos cambios y actualiza:
+
+```bash
+cd ~/botstickers && git checkout . && git pull && bash start.sh
 ```
 
 No pierdes la sesión ni tus ajustes: la carpeta `baileys_auth_info`,
@@ -388,8 +415,14 @@ Abre `iniciar.bat` otra vez. No hace falta vincularlo de nuevo.
 
 ### Actualizar el bot
 
-Detén el bot, descarga otra vez el ZIP y descomprímelo. Copia a la
-carpeta nueva la carpeta `baileys_auth_info` y los archivos
+Cada vez que abres `iniciar.bat` revisa si hay una versión nueva y te
+pregunta si quieres actualizar. Escribe `si` y Enter. No pierdes la sesión
+ni tus ajustes.
+
+Si `iniciar.bat` nunca dice "Buscando actualizaciones...", tienes una
+versión vieja y hay que actualizar a mano una vez: detén el bot, descarga
+otra vez el ZIP y descomprímelo. Copia a la carpeta nueva la carpeta
+`baileys_auth_info` y los archivos
 `config/owners.json` y `config/settings.json` de la vieja, y abre
 `iniciar.bat`. Si `config/settings.json` no existe, es porque nunca usaste
 los comandos del dueño.

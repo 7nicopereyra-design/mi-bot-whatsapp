@@ -46,9 +46,29 @@ const IG_MISSING_MSG = 'Falta instalar instaloader, todavía no puedo bajar link
 let ytDlpMissing = false;
 let instaloaderMissing = false;
 
+const RECHECK_MS = 30 * 1000;
+const lastCheck = { yt: 0, ig: 0 };
+
+function toolExists(bin) {
+  return new Promise((resolve) => {
+    execFile(bin, ['--version'], { timeout: 30 * 1000 }, (err) => resolve(err?.code !== 'ENOENT'));
+  });
+}
+
 /** Mensaje si falta el programa que baja ese link, o null si está instalado. */
-function missingToolMsg(url) {
-  if (isInstagramLink(url)) return instaloaderMissing ? IG_MISSING_MSG : null;
+async function missingToolMsg(url) {
+  const ig = isInstagramLink(url);
+  const key = ig ? 'ig' : 'yt';
+  if (ig ? instaloaderMissing : ytDlpMissing) {
+    if (Date.now() - lastCheck[key] >= RECHECK_MS) {
+      lastCheck[key] = Date.now();
+      if (await toolExists(ig ? instaloaderPath() : ytDlpPath())) {
+        if (ig) instaloaderMissing = false;
+        else ytDlpMissing = false;
+      }
+    }
+  }
+  if (ig) return instaloaderMissing ? IG_MISSING_MSG : null;
   return ytDlpMissing ? MISSING_MSG : null;
 }
 
@@ -152,6 +172,9 @@ function downloadError(err, youtube = false) {
   }
   else if (err.killed) e.userMsg = 'El link tardó demasiado en bajar. Prueba con otro.';
   else if (msg.includes('max-filesize') || msg.includes('larger than max')) e.userMsg = 'Ese video pesa más de 50MB.';
+  else if (youtube && (msg.includes('http error 403') || msg.includes('ffmpeg exited'))) {
+    e.userMsg = 'YouTube bloqueó la descarga. Seguramente yt-dlp está viejo: el dueño del bot debe actualizarlo con "pip install -U yt-dlp".';
+  }
   else if (msg.includes('http error 429') || msg.includes('http error 403')) e.userMsg = 'El sitio está limitando las descargas. Prueba otra vez en unos minutos.';
   else if (msg.includes('private') || msg.includes('login') || msg.includes('cookies')) e.userMsg = 'Ese video es privado o pide iniciar sesión.';
   else if (msg.includes('unsupported url')) e.userMsg = `No reconozco ese link. Prueba con ${SITES_TEXT}.`;

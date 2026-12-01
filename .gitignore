@@ -9,3 +9,5 @@ tmp/
 *.mp4
 bin/
 config/settings.json
+config/soundStickers.json
+config/update.json

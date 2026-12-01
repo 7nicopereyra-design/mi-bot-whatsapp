@@ -147,6 +147,12 @@ function trackSentMessages(s) {
   };
 }
 
+function limitId(key, senderId) {
+  const phone = [key?.participantAlt, key?.remoteJidAlt, key?.senderPn, senderId]
+    .find((jid) => typeof jid === 'string' && jid.endsWith('@s.whatsapp.net'));
+  return (phone || senderId).replace(/:\d+@/, '@');
+}
+
 async function handleMessage(message) {
   if (!message?.message) return;
   const fromMe = !!message.key.fromMe;
@@ -173,12 +179,13 @@ async function handleMessage(message) {
     }
   };
 
-  const limit = getSetting('rateLimit') === false ? { limited: false } : checkRateLimit(senderId, {
+  const limit = checkRateLimit(limitId(message.key, senderId), {
     chatId,
     isGroup,
     heavy: HEAVY_COMMANDS.has(cmd) || (STICKER_COMMANDS.has(cmd) && !!findLink(body)),
     sticker: STICKER_COMMANDS.has(cmd),
     exempt: owner,
+    full: getSetting('rateLimit') !== false,
   });
   if (limit.limited) {
     if (limit.notify) await reply(rateLimitMessage(limit));
@@ -193,10 +200,19 @@ async function handleMessage(message) {
   }
 }
 
+const OFFLINE_MAX_AGE_S = 120;
+
+function isRecent(message) {
+  const ts = message?.messageTimestamp;
+  const t = Number(typeof ts?.toNumber === 'function' ? ts.toNumber() : ts);
+  return t > 0 && Date.now() / 1000 - t <= OFFLINE_MAX_AGE_S;
+}
+
 async function handleMessagesUpsert({ messages, type }) {
   for (const message of messages || []) rememberSoundSticker(message);
-  if (type === 'append' || type === 'prepend') return;
+  if (type !== 'notify' && type !== 'append') return;
   for (const message of messages || []) {
+    if (type === 'append' && !isRecent(message)) continue;
     try {
       await handleMessage(message);
     } catch (e) {

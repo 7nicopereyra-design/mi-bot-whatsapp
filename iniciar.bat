@@ -29,7 +29,17 @@ if errorlevel 1 (
 )
 
 if defined BOT_NO_UPDATE_CHECK goto skipupdate
-if not exist ".git" goto skipupdate
+if exist ".git" goto gitupdate
+(
+  node utils\updater.js
+  if errorlevel 2 (
+    set "BOT_NO_UPDATE_CHECK=1"
+    call "%~f0"
+    exit /b
+  )
+)
+goto skipupdate
+:gitupdate
 where git >nul 2>nul
 if errorlevel 1 goto skipupdate
 echo Buscando actualizaciones...
