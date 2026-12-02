@@ -295,7 +295,7 @@ Instala Termux desde [F-Droid](https://f-droid.org/packages/com.termux/),
 y escribe:
 
 ```bash
-pkg update -y && pkg upgrade -y && pkg install -y git && git clone https://github.com/opgbl/botstickers ~/botstickers && cd ~/botstickers && bash start.sh
+pkg update -y && pkg upgrade -y -o Dpkg::Options::="--force-confnew" && pkg install -y git && git clone https://github.com/opgbl/botstickers ~/botstickers && cd ~/botstickers && bash start.sh
 ```
 
 La primera vez instala todo lo necesario y te pregunta cómo vincular el
@@ -310,6 +310,18 @@ dpkg --configure -a
 ```
 
 Si te pregunta algo con `[Y/I/N/O/D/Z]`, escribe `Y` y presiona Enter.
+
+Si sale `Mirror sync in progress?` o `Failed to fetch`, el servidor de
+paquetes que eligió Termux se estaba actualizando. Escribe:
+
+```bash
+termux-change-repo
+```
+
+Elige un servidor de **North America** o **Europe** (no uno de China),
+muévete con las flechas y presiona Enter. Después pega otra vez el
+comando de instalación. Si `termux-change-repo` no existe, solo pega
+otra vez el comando de instalación.
 
 ### Detener el bot
 
@@ -381,6 +393,22 @@ en WhatsApp, borra la sesión y vuelve a vincularlo:
 ```bash
 rm -rf ~/botstickers/baileys_auth_info && cd ~/botstickers && bash start.sh
 ```
+
+### Si el bot ya no responde tus comandos
+
+Si el bot dice "Bot Conectado" pero no contesta los comandos, y nada de lo
+anterior funcionó, reinstala Termux desde cero:
+
+1. Ve a Ajustes → Aplicaciones → Termux y toca "Forzar cierre" (en algunos
+   teléfonos dice "Forzar detención").
+2. Entra en "Almacenamiento" y toca "Borrar datos" y "Borrar caché".
+3. Abre Termux y vuelve a instalar el bot con el comando de
+   [Instalar](#instalar).
+
+Esto borra todo lo que había en Termux, también el bot y su sesión, así que
+tendrás que vincularlo otra vez. Antes de vincularlo, cierra en WhatsApp la
+sesión vieja del bot (los pasos están más abajo, en "Cerrar la sesión del
+dispositivo vinculado").
 
 ### Eliminar el bot por completo
 
