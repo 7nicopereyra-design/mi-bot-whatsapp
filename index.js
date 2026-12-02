@@ -252,7 +252,7 @@ async function handleMessage(message, session) {
   else logger.info(commandLog);
 
   try {
-    const run = () => withConnectedSocket(session, sock => plugin.handler(message, sock, reply, isGroup, body));
+    const run = () => withConnectedSocket(session, sock => plugin.handler(message, sock, reply, isGroup, body, owner));
     await (owner ? runWithPriority(run) : run());
   } catch (e) {
     logger.error(`Error ejecutando ${cmd}: ${e?.stack || e}`);

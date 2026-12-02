@@ -1,5 +1,7 @@
 const logger = require('../utils/logger');
-const { getSetting, setSetting, allowGroup, removeGroup } = require('../config/settings');
+const {
+  getSetting, setSetting, allowGroup, removeGroup, STICKER_SECONDS, stickerSeconds,
+} = require('../config/settings');
 
 const OPTIONS = {
   '#grupos': {
@@ -126,9 +128,55 @@ function setPack(reply, body) {
   return reply(`Listo, los stickers nuevos van a salir con:\nPaquete: ${name}\nAutor: ${author}`);
 }
 
+function durationStatus() {
+  const own = stickerSeconds(true);
+  const forAll = getSetting('longForAll') === true;
+  return [
+    '*Duración de los stickers de video*',
+    `• Dueño: hasta ${own} s`,
+    `• Usuarios: hasta ${stickerSeconds(false)} s`,
+    '',
+    '*Comandos*',
+    `• #duracion <segundos>: cambia la del dueño (de ${STICKER_SECONDS.min} a ${STICKER_SECONDS.max})`,
+    forAll
+      ? `• #duracion todos off: los usuarios vuelven a ${STICKER_SECONDS.member} s`
+      : `• #duracion todos on: los usuarios también llegan a ${own} s`,
+    '',
+    'Los stickers largos salen con menos calidad para que no pasen de 1 MB.',
+  ].join('\n');
+}
+
+function setDuration(reply, arg, arg2) {
+  if (!arg) return reply(durationStatus());
+  if (arg === 'todos') {
+    if (arg2 !== 'on' && arg2 !== 'off') return reply(durationStatus());
+    const on = arg2 === 'on';
+    if ((getSetting('longForAll') === true) === on) {
+      return reply(on
+        ? `Los usuarios ya podían hacer stickers de hasta ${stickerSeconds(false)} s, igual que el dueño.`
+        : `Los usuarios ya estaban en ${stickerSeconds(false)} s.`);
+    }
+    setSetting('longForAll', on);
+    return reply(on
+      ? `Listo. Ahora los usuarios también pueden hacer stickers de video de hasta ${stickerSeconds(false)} s.\n\nPara regresarlos a ${STICKER_SECONDS.member} s: #duracion todos off`
+      : `Listo. Los stickers de video de los usuarios vuelven a durar hasta ${stickerSeconds(false)} s.\n\nPara darles la duración del dueño: #duracion todos on`);
+  }
+  const n = /^\d+s?$/.test(arg) ? parseInt(arg, 10) : NaN;
+  if (!(n >= STICKER_SECONDS.min && n <= STICKER_SECONDS.max)) {
+    return reply(`Escribe un número de ${STICKER_SECONDS.min} a ${STICKER_SECONDS.max}.\nEjemplo: #duracion 20`);
+  }
+  setSetting('stickerSeconds', n);
+  return reply([
+    'Listo, cambié la duración:',
+    `• Dueño: hasta ${n} s`,
+    `• Usuarios: hasta ${stickerSeconds(false)} s`,
+  ].join('\n'));
+}
+
 const handler = async (message, sock, reply, isGroup, body) => {
   if (body.trim().split(/\s+/, 1)[0].toLowerCase() === '#paquete') return setPack(reply, body);
-  const [cmd, arg] = body.trim().toLowerCase().split(/\s+/);
+  const [cmd, arg, arg2] = body.trim().toLowerCase().split(/\s+/);
+  if (cmd === '#duracion' || cmd === '#duración') return setDuration(reply, arg, arg2);
   const groupCmd = { '#listagrupos': listGroups, '#permitir': permit, '#quitar': remove }[cmd];
   if (groupCmd) {
     try {
@@ -149,7 +197,7 @@ const handler = async (message, sock, reply, isGroup, body) => {
 
 module.exports = {
   command: '#grupos',
-  aliases: ['#privado', '#limite', '#listagrupos', '#permitir', '#quitar', '#paquete'],
+  aliases: ['#privado', '#limite', '#listagrupos', '#permitir', '#quitar', '#paquete', '#duracion', '#duración'],
   ownerOnly: true,
   handler,
 };

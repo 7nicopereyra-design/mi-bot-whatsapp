@@ -7,7 +7,7 @@ const HEAVY_MAX       = 6;
 const GROUP_WINDOW_MS = 10 * 1000;
 const GROUP_MAX       = 25;
 const STICKER_WINDOW_MS = 60 * 60 * 1000;
-const STICKER_MAX       = 40;
+const STICKER_MAX       = 15;
 const NOTICE_GAP_MS     = 30 * 1000;
 
 const HEAVY_COMMANDS = new Set(['#s+a', '#tomp4', '#stickertovideo', '#s2mp4', '#recortar', '#1:1', '#1x1', '#square']);

@@ -14,9 +14,9 @@ const { execFfmpeg } = require('./ffmpegQueue');
 const URL_RE = /https?:\/\/[^\s<>"“”]+/i;
 const MAX_DOWNLOAD = '50M';
 const MAX_LINK_SECONDS = 120;
-// De YouTube se bajan solo los primeros segundos (el sticker usa 12), así que
+// De YouTube se bajan solo los primeros segundos (el sticker usa como mucho 30), así que
 // ahí no hay límite de duración.
-const YT_SECTION_SECONDS = 13;
+const YT_SECTION_SECONDS = 31;
 const DOWNLOAD_TIMEOUT_MS = 90 * 1000;
 const CROPDETECT_TIMEOUT_MS = 30 * 1000;
 const BORDER_MIN_PX = 8; // menos que esto no cuenta como borde

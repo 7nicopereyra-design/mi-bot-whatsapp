@@ -19,7 +19,7 @@ so you can open them and read what they do.
   #recortar, #s-name and the owner commands). It never sends messages on
   its own or posts statuses.
 - The owner commands (#grupos, #privado, #limite, #listagrupos, #permitir,
-  #quitar and #paquete) only work from your personal number. If someone else sends
+  #quitar, #paquete and #duracion) only work from your personal number. If someone else sends
   them, the bot doesn't answer.
 - Turns the photos and videos people send into stickers, and deletes the
   temporary files by itself.
@@ -68,7 +68,7 @@ the bot's folder.
 You can also log out the session from WhatsApp, in Linked devices.
 
 Your owner number is saved in `config/owners.json`, and what you choose
-with #grupos, #privado, #limite, #permitir and #paquete is saved in
+with #grupos, #privado, #limite, #permitir, #paquete and #duracion is saved in
 `config/settings.json`. Both files stay on your phone or PC.
 
 #### Things to keep in mind
@@ -139,6 +139,9 @@ or private chats.
 | `#paquete "name" +n` | Changes the pack and keeps the name of whoever makes the sticker as the author |
 | `#paquete "name"` | Changes the pack and leaves the stickers with no author |
 | `#paquete reset` | Goes back to the usual pack and author |
+| `#duracion` | Shows how long the owner's and users' video stickers last |
+| `#duracion <seconds>` | Changes how long the owner's video stickers last, from 5 to 30 s (20 by default) |
+| `#duracion todos on` / `#duracion todos off` | Lets users make stickers as long as the owner's, or sets them back to 12 s |
 
 The number for `#permitir` and `#quitar` is the one shown in
 `#listagrupos`. You can also send `#permitir` or `#quitar` inside the
@@ -169,7 +172,7 @@ number. To turn them on, send `#limite on`.
 | 5 s between heavy conversions (`#s+a`, `#tomp4`, `#recortar`, `#s <link>`) | The bot waits those seconds, then runs it |
 | 10 commands every 10 s per person (always on) | It says how long to wait |
 | 6 heavy conversions per minute | It says how long to wait |
-| 40 stickers per hour per person | It says in how many minutes they can make more |
+| 15 stickers per hour per person | It says in how many minutes they can make more |
 | 25 commands every 10 s in the same group | It says in the group how long to wait |
 
 The limits count the last 10 s, 1 min or 1 hour from now, so they free
@@ -212,8 +215,9 @@ From Pinterest it accepts video and image pins, including `pin.it`
 short links. Whole boards are not supported.
 
 The video can be up to 50MB and up to 2 minutes long (Instagram videos
-aren't checked for length). The sticker uses
-the first 12 seconds.
+aren't checked for length). The sticker uses the first 12 seconds when a user
+makes it and 20 when the owner does (change it with `#duracion`). The longer the
+sticker, the more it gets compressed so it stays under 1 MB.
 
 **Links:** `#s <link>` needs [yt-dlp](https://github.com/yt-dlp/yt-dlp) for TikTok,
 Facebook, X, YouTube and Pinterest, and [instaloader](https://instaloader.github.io/) for Instagram. Both
@@ -230,10 +234,6 @@ pkg install -y python
 ```
 pip install -U yt-dlp instaloader
 ```
-
-Don't install yt-dlp with `pkg install yt-dlp`: that version is usually old
-and YouTube blocks it. If YouTube links stop working, update it with
-`pip install -U yt-dlp` (on Windows: `winget upgrade yt-dlp.yt-dlp`).
 
 Windows (cmd or PowerShell):
 

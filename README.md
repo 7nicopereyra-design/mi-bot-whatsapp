@@ -18,7 +18,7 @@ así que puedes abrirlos y leer lo que hacen.
   #tomp4, #recortar, #s-name y los del dueño). Nunca manda mensajes por
   su cuenta ni publica estados.
 - Los comandos del dueño (#grupos, #privado, #limite, #listagrupos,
-  #permitir, #quitar y #paquete) solo funcionan con tu número personal. Si otra persona los
+  #permitir, #quitar, #paquete y #duracion) solo funcionan con tu número personal. Si otra persona los
   manda, el bot no le contesta.
 - Convierte en stickers las fotos y videos que le mandan, y borra solo
   los archivos temporales.
@@ -67,7 +67,7 @@ También puedes cerrar la sesión desde WhatsApp, en Dispositivos
 vinculados.
 
 Tu número de dueño se guarda en `config/owners.json`, y lo que eliges con
-#grupos, #privado, #limite, #permitir y #paquete se guarda en `config/settings.json`. Los
+#grupos, #privado, #limite, #permitir, #paquete y #duracion se guarda en `config/settings.json`. Los
 dos archivos se quedan en tu teléfono o en tu PC.
 
 #### Cosas a tener en cuenta
@@ -137,6 +137,9 @@ chats privados.
 | `#paquete "nombre" +n` | Cambia el paquete y deja como autor el nombre de quien hace el sticker |
 | `#paquete "nombre"` | Cambia el paquete y deja los stickers sin autor |
 | `#paquete reset` | Vuelve al paquete y al autor de siempre |
+| `#duracion` | Muestra cuánto duran los stickers de video del dueño y de los usuarios |
+| `#duracion <segundos>` | Cambia cuánto duran los stickers de video del dueño, de 5 a 30 s (vienen en 20) |
+| `#duracion todos on` / `#duracion todos off` | Deja que los usuarios hagan stickers igual de largos que el dueño, o los regresa a 12 s |
 
 El número de `#permitir` y `#quitar` es el que aparece en `#listagrupos`.
 También puedes mandar `#permitir` o `#quitar` dentro del grupo, sin número.
@@ -164,7 +167,7 @@ Para activarlos, manda `#limite on`.
 | 5 s entre conversiones pesadas (`#s+a`, `#tomp4`, `#recortar`, `#s <link>`) | El bot espera esos segundos y luego lo hace |
 | 10 comandos cada 10 s por persona (siempre activo) | Avisa cuánto falta |
 | 6 conversiones pesadas por minuto | Avisa cuánto falta |
-| 40 stickers por hora por persona | Avisa en cuántos minutos puede hacer más |
+| 15 stickers por hora por persona | Avisa en cuántos minutos puede hacer más |
 | 25 comandos cada 10 s en un mismo grupo | Avisa en el grupo cuánto falta |
 
 Los límites cuentan los últimos 10 s, 1 min o 1 hora desde ahora, así que
@@ -205,7 +208,9 @@ De Pinterest acepta pines de video y de imagen, también los links cortos
 `pin.it`. Los tableros completos no.
 
 El video puede pesar hasta 50MB y durar hasta 2 minutos (en Instagram no
-se revisa la duración). El sticker usa los primeros 12 segundos.
+se revisa la duración). El sticker usa los primeros 12 segundos si lo
+hace un usuario y 20 si lo hace el dueño (se cambia con `#duracion`). Entre más largo el
+sticker, más se comprime para que no pase de 1 MB.
 
 **Links:** `#s <link>` necesita [yt-dlp](https://github.com/yt-dlp/yt-dlp) para TikTok,
 Facebook, X, YouTube y Pinterest, e [instaloader](https://instaloader.github.io/) para Instagram. Los dos son
@@ -222,10 +227,6 @@ pkg install -y python
 ```
 pip install -U yt-dlp instaloader
 ```
-
-No instales yt-dlp con `pkg install yt-dlp`: esa versión suele estar vieja y
-YouTube la bloquea. Si los links de YouTube dejan de funcionar, actualízalo
-con `pip install -U yt-dlp` (en Windows: `winget upgrade yt-dlp.yt-dlp`).
 
 Windows (cmd o PowerShell):
 

@@ -6,7 +6,7 @@ const crypto = require('crypto');
 const ffmpeg = require('fluent-ffmpeg');
 const webp = require('node-webpmux');
 const logger = require('../utils/logger');
-const { getSetting } = require('../config/settings');
+const { getSetting, STICKER_SECONDS, stickerSeconds } = require('../config/settings');
 const { downloadContentFromMessage } = require('../utils/baileys');
 const { sendReaction, getMessageContent, unwrapMessage, filepathTemp } = require('../utils/common');
 const { sendSoundSticker } = require('../utils/soundSticker');
@@ -23,7 +23,6 @@ ffmpeg.setFfmpegPath(resolveFfmpegPath());
 const MAX_STICKER_JOBS = 30;
 const FFMPEG_TIMEOUT = 2 * 60 * 1000;
 const DOWNLOAD_TIMEOUT = 2 * 60 * 1000;
-const MAX_VIDEO_DURATION = 12;
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
 const STICKER_SIZE = 512;
 const TARGET_ANIMATED = (Number(process.env.STICKER_MAX_KB) || 1000) * 1024;
@@ -70,7 +69,7 @@ const VIDEO_LEVELS = [
 ];
 const VIDEO_COMPRESSION = 2;
 const ESTIMATE_MARGIN = 0.95;
-const SHORTER_SECONDS = [8, 5];
+const SHORTER_SECONDS = [12, 8, 5];
 
 const FONT_FILE = [
   'C:/Windows/Fonts/arialbd.ttf',
@@ -114,7 +113,11 @@ function imageOpts(level) {
   ];
 }
 
-function videoOpts(level, seconds = MAX_VIDEO_DURATION) {
+function startLevel(seconds) {
+  return Math.min(4, Math.max(0, Math.ceil((seconds - STICKER_SECONDS.member) / 4)));
+}
+
+function videoOpts(level, seconds) {
   return [
     '-vcodec', 'libwebp', '-lossless', '0', '-compression_level', String(VIDEO_COMPRESSION),
     '-qscale', String(VIDEO_LEVELS[level].q), '-loop', '0', '-an', '-fps_mode', 'passthrough',
@@ -205,13 +208,13 @@ async function downloadMedia(content, type) {
 
 const MIDDLE_FPS = Math.max(...VIDEO_LEVELS.slice(1).map((l) => l.fps));
 
-function firstVideoPass(input, filter, output, middle) {
+function firstVideoPass(input, filter, output, middle, level, seconds) {
   const args = [
     '-hide_banner', '-v', 'error', '-y', '-i', input,
-    '-filter_complex', `[0:v]${filter},split=2[a][b];[a]fps=${VIDEO_LEVELS[0].fps}[w];[b]fps=${MIDDLE_FPS}[m]`,
-    '-map', '[w]', ...videoOpts(0), '-f', 'webp', output,
+    '-filter_complex', `[0:v]${filter},split=2[a][b];[a]fps=${VIDEO_LEVELS[level].fps}[w];[b]fps=${MIDDLE_FPS}[m]`,
+    '-map', '[w]', ...videoOpts(level, seconds), '-f', 'webp', output,
     '-map', '[m]', '-c:v', 'ffv1', '-pix_fmt', 'yuva420p', '-an',
-    '-t', String(MAX_VIDEO_DURATION), '-f', 'matroska', middle,
+    '-t', String(seconds), '-f', 'matroska', middle,
   ];
   return new Promise((resolve, reject) => {
     execFfmpeg(resolveFfmpegPath(), args, { timeout: FFMPEG_TIMEOUT, maxBuffer: 1024 * 1024 }, (err, _out, stderr) => {
@@ -232,7 +235,7 @@ function nextVideoLevel(level, size, target) {
   return next;
 }
 
-async function convertToWebP(input, isVideo, overlayText, canShorten, preFilter = null) {
+async function convertToWebP(input, { isVideo, overlayText, canShorten, preFilter = null, maxSeconds, first = 0 }) {
   const output = filepathTemp('stk_out', '.webp');
   const target = isVideo ? TARGET_ANIMATED : TARGET_STATIC;
   const levels = isVideo ? VIDEO_LEVELS.length : IMAGE_QUALITY.length;
@@ -252,21 +255,21 @@ async function convertToWebP(input, isVideo, overlayText, canShorten, preFilter 
       }
       return -1;
     };
-    for (let level = 0; level < levels && !tried.has(level);) {
+    for (let level = first; level < levels && !tried.has(level);) {
       tried.add(level);
       if (!isVideo) {
         await runFfmpeg(input, imageOpts(level), output, 'webp', `${base}${textPart}`);
-      } else if (level === 0) {
-        await firstVideoPass(input, `${base}${textPart}`, output, middle);
+      } else if (level === first) {
+        await firstVideoPass(input, `${base}${textPart}`, output, middle, level, maxSeconds);
       } else {
-        await runFfmpeg(middle, videoOpts(level), output, 'webp', `fps=${VIDEO_LEVELS[level].fps}`);
+        await runFfmpeg(middle, videoOpts(level, maxSeconds), output, 'webp', `fps=${VIDEO_LEVELS[level].fps}`);
       }
       const result = await fs.readFile(output);
       if (result.length <= target) {
         if (!isVideo) return result;
         fit = result;
         fitLevel = level;
-        const up = bestUntried(0, level, result.length, level);
+        const up = bestUntried(first, level, result.length, level);
         if (up < 0) return fit;
         level = up;
         continue;
@@ -282,7 +285,7 @@ async function convertToWebP(input, isVideo, overlayText, canShorten, preFilter 
     }
     if (isVideo && canShorten) {
       const last = VIDEO_LEVELS.length - 1;
-      for (const seconds of SHORTER_SECONDS) {
+      for (const seconds of SHORTER_SECONDS.filter((s) => s < maxSeconds)) {
         await runFfmpeg(middle, videoOpts(last, seconds), output, 'webp', `fps=${VIDEO_LEVELS[last].fps}`);
         const result = await fs.readFile(output);
         if (result.length <= target) return result;
@@ -348,7 +351,7 @@ function audioLeadSeconds(input) {
         const base = Number(format.start_time) || 0;
         if (!Number.isFinite(video) || !Number.isFinite(audio) || video <= audio) return resolve(0);
         const lead = video - base;
-        resolve(lead > 0.01 && lead < MAX_VIDEO_DURATION ? lead : 0);
+        resolve(lead > 0.01 && lead < STICKER_SECONDS.max ? lead : 0);
       } catch {
         resolve(0);
       }
@@ -356,9 +359,19 @@ function audioLeadSeconds(input) {
   });
 }
 
-async function extractAudio(input, seconds) {
+function videoLength(input) {
+  return new Promise((resolve) => {
+    execFile(resolveFfprobePath(), [
+      '-v', 'error', '-show_entries', 'format=duration', '-of', 'default=nw=1:nk=1', input,
+    ], { timeout: 15 * 1000 }, (err, stdout) => {
+      const n = Number(String(stdout).trim());
+      resolve(!err && Number.isFinite(n) && n > 0 ? n : 0);
+    });
+  });
+}
+
+async function extractAudio(input, duration) {
   const output = filepathTemp('stk_aud', '.ogg');
-  const duration = Math.min(seconds || MAX_VIDEO_DURATION, MAX_VIDEO_DURATION);
   try {
     const lead = await audioLeadSeconds(input);
     const trim = lead ? `atrim=start=${lead.toFixed(3)},asetpts=PTS-STARTPTS,` : '';
@@ -409,12 +422,15 @@ function getErrorMessage(error) {
   return 'Error al procesar el sticker.';
 }
 
-async function makeAndSendSticker({ sock, message, reply, input, isVideo, overlayText, withSound, creatorName, seconds, preFilter }) {
+async function makeAndSendSticker({
+  sock, message, reply, input, isVideo, overlayText, withSound, creatorName, seconds, preFilter, maxSeconds,
+}) {
   const jid = message.key.remoteJid;
-  const audioJob = withSound ? extractAudio(input, seconds) : null;
-  const webpBuffer = await convertToWebP(
-    input, isVideo, overlayText, !withSound, preFilter,
-  ).finally(() => audioJob);
+  const length = isVideo ? Math.min((await videoLength(input)) || seconds || maxSeconds, maxSeconds) : 0;
+  const audioJob = withSound ? extractAudio(input, length) : null;
+  const webpBuffer = await convertToWebP(input, {
+    isVideo, overlayText, canShorten: !withSound, preFilter, maxSeconds, first: startLevel(length),
+  }).finally(() => audioJob);
   const sound = await audioJob;
   const sticker = await addExifMetadata(webpBuffer, creatorName);
 
@@ -431,7 +447,7 @@ async function makeAndSendSticker({ sock, message, reply, input, isVideo, overla
 }
 
 /** #s <link> [completo] ["texto"]: baja el video del link y lo vuelve sticker centrado. */
-async function stickerFromLink({ message, sock, reply, fail, link, body, withSound, creatorName }) {
+async function stickerFromLink({ message, sock, reply, fail, link, body, withSound, creatorName, maxSeconds }) {
   const sender = message.key.participant || message.key.remoteJid;
   const missing = await missingToolMsg(link);
   if (missing) {
@@ -455,7 +471,7 @@ async function stickerFromLink({ message, sock, reply, fail, link, body, withSou
       const preFilter = await buildLinkFilter(input, full);
       await makeAndSendSticker({
         sock, message, reply, input, isVideo: downloaded.isVideo,
-        overlayText: parseOverlayText(cleanBody), withSound, creatorName, preFilter,
+        overlayText: parseOverlayText(cleanBody), withSound, creatorName, preFilter, maxSeconds,
       });
     });
   } catch (error) {
@@ -493,12 +509,13 @@ const queueReply = (reply) => (ahead) => reply(
 
 const sizeText = (bytes) => `Pesa ${(bytes / 1048576).toFixed(1)}MB. Máximo ${MAX_FILE_SIZE / 1048576}MB.`;
 
-const handler = async (message, sock, reply) => {
+const handler = async (message, sock, reply, _isGroup, _body, owner = false) => {
   const jid = message.key.remoteJid;
   const body = getMessageContent(message);
   const withSound = body.split(/\s+/, 1)[0].toLowerCase() === '#s+a';
   const senderId = (message.key.participant || jid).replace(/:\d+@/, '@');
   const creatorName = message.pushName || senderId.split('@')[0];
+  const maxSeconds = stickerSeconds(owner);
 
   const fail = async (text) => {
     logCommandOnce(message, text);
@@ -508,7 +525,7 @@ const handler = async (message, sock, reply) => {
 
   const media = getMedia(message);
   const link = !media || media.invalid ? findLink(body) : null;
-  if (link) return stickerFromLink({ message, sock, reply, fail, link, body, withSound, creatorName });
+  if (link) return stickerFromLink({ message, sock, reply, fail, link, body, withSound, creatorName, maxSeconds });
   if (!media) {
     return fail(withSound
       ? 'Responde a un video con "#s+a", o manda "#s+a <link>".'
@@ -534,7 +551,7 @@ const handler = async (message, sock, reply) => {
 
     await withQueueNotice(queueReply(reply), () => makeAndSendSticker({
       sock, message, reply, input, isVideo: media.isVideo, overlayText: parseOverlayText(body),
-      withSound, creatorName, seconds: media.content.seconds,
+      withSound, creatorName, seconds: media.content.seconds, maxSeconds,
     }));
   } catch (error) {
     if (error instanceof FfmpegBusyError) return sendReaction(sock, message, '🕐');

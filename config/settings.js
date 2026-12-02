@@ -2,7 +2,11 @@ const fs = require('fs');
 const path = require('path');
 
 const SETTINGS_FILE = path.join(__dirname, 'settings.json');
-const DEFAULTS = { groups: true, private: true, rateLimit: false, allowedGroups: [], packName: null, packAuthor: null };
+const STICKER_SECONDS = { min: 5, max: 30, owner: 20, member: 12 };
+const DEFAULTS = {
+  groups: true, private: true, rateLimit: false, allowedGroups: [], packName: null, packAuthor: null,
+  stickerSeconds: STICKER_SECONDS.owner, longForAll: false,
+};
 
 function load() {
   try {
@@ -51,4 +55,17 @@ function isChatAllowed(isGroup, chatId) {
   return !settings.allowedGroups.length || settings.allowedGroups.includes(chatId);
 }
 
-module.exports = { getSetting, setSetting, allowGroup, removeGroup, isChatAllowed };
+function ownerStickerSeconds() {
+  const n = Number(settings.stickerSeconds);
+  return Number.isInteger(n) && n >= STICKER_SECONDS.min && n <= STICKER_SECONDS.max ? n : STICKER_SECONDS.owner;
+}
+
+function stickerSeconds(owner) {
+  const own = ownerStickerSeconds();
+  if (owner || settings.longForAll === true) return own;
+  return Math.min(own, STICKER_SECONDS.member);
+}
+
+module.exports = {
+  getSetting, setSetting, allowGroup, removeGroup, isChatAllowed, STICKER_SECONDS, stickerSeconds,
+};
