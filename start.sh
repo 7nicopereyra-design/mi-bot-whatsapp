@@ -117,7 +117,7 @@ check_update() {
     esac
   done
   old_head=$(git rev-parse HEAD)
-  if ! git pull --ff-only -q; then
+  if ! git pull --ff-only -q && ! node utils/gitRepair.js; then
     echo "No se pudo actualizar. Si cambiaste archivos del bot, guarda una copia y bórralos, o vuelve a instalarlo."
     return
   fi

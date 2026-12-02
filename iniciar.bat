@@ -79,6 +79,7 @@ if /i not "%ANSWER:~0,1%"=="s" (
 for /f %%h in ('git rev-parse HEAD') do set "OLDHEAD=%%h"
 (
   git pull --ff-only -q
+  if errorlevel 1 node utils\gitRepair.js
   if errorlevel 1 (
     echo No se pudo actualizar. Si cambiaste archivos del bot, guarda una copia y bórralos, o vuelve a descargarlo.
     goto skipupdate
