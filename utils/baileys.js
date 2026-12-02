@@ -18,6 +18,7 @@ const asyncExport = name => async (...args) => {
 };
 
 module.exports = {
+  loadBaileys,
   downloadContentFromMessage: asyncExport('downloadContentFromMessage'),
   downloadMediaMessage: asyncExport('downloadMediaMessage'),
 };
