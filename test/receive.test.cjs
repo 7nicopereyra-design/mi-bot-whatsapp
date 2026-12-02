@@ -23,11 +23,13 @@ function message(id, chat = firstChat, time = Date.now()) {
 }
 
 async function startBot(onCommand = noop) {
+  const { makeEventBuffer } = await import('@whiskeysockets/baileys');
   const startTime = Date.now();
   let now = startTime;
   let reconnect;
   let socket;
   const handled = [];
+  const sent = [];
   const errors = [];
   const plugin = {
     command: '#s',
@@ -39,8 +41,9 @@ async function startBot(onCommand = noop) {
   const baileys = {
     default() {
       socket = {
-        ev: new EventEmitter(), ws: new EventEmitter(),
-        sendMessage: noop, relayMessage: noop,
+        ev: makeEventBuffer({ debug: noop, trace: noop, warn: noop }), ws: new EventEmitter(),
+        sendMessage(jid, content) { sent.push({ socket: this, jid, content }); },
+        relayMessage(jid, content) { sent.push({ socket: this, jid, content }); },
         groupMetadata: () => new Promise(() => {}),
       };
       return socket;
@@ -69,7 +72,7 @@ async function startBot(onCommand = noop) {
     './utils/rateLimit': {
       checkRateLimit: () => ({ limited: false }), HEAVY_COMMANDS: new Set(), STICKER_COMMANDS: new Set(),
     },
-    './utils/sendLimiter': { installSendLimiter: noop },
+    './utils/sendLimiter': require('../utils/sendLimiter'),
     './utils/soundSticker': { installSoundStickerSupport: noop, rememberSoundSticker: noop },
     './utils/tempCleaner': { startTempCleaner: noop },
   };
@@ -89,12 +92,27 @@ async function startBot(onCommand = noop) {
   await idle();
   function checkConnection() {
     assert.deepEqual(errors, []);
-    assert.equal(socket?.ev.listenerCount('messages.upsert'), 1);
     socket.ev.emit('connection.update', { connection: 'open' });
+  }
+  function disconnect(statusCode) {
+    socket.ev.emit('connection.update', { connection: 'close', lastDisconnect: { error: { statusCode } } });
+    socket.ev.destroy();
+    if (statusCode === 401) assert.match(errors.shift(), /cerró la sesión/);
+  }
+  async function reopenAfter(ms) {
+    const previous = socket;
+    now += ms;
+    reconnect();
+    await idle();
+    checkConnection();
+    assert.notEqual(previous, socket);
   }
   checkConnection();
   return {
     handled,
+    sent,
+    disconnect,
+    reopenAfter,
     startTime,
     get socket() { return socket; },
     async deliver(type, ...messages) {
@@ -103,16 +121,43 @@ async function startBot(onCommand = noop) {
       assert.deepEqual(errors, []);
     },
     async reconnectAfter(ms, statusCode = 408) {
-      socket.ev.emit('connection.update', { connection: 'close', lastDisconnect: { error: { statusCode } } });
-      if (statusCode === 401) assert.match(errors.shift(), /cerró la sesión/);
-      const previous = socket;
-      now += ms;
-      reconnect();
-      await idle();
-      checkConnection();
-      assert.notEqual(previous, socket);
+      disconnect(statusCode);
+      await reopenAfter(ms);
     },
   };
+}
+
+test('un 428 conserva el comando almacenado en el búfer hasta la reconexión', async () => {
+  const sockets = [];
+  const bot = await startBot((msg, sock) => sockets.push(sock));
+  const command = message('buffered');
+  bot.socket.ev.buffer();
+  await bot.deliver('notify', command);
+  bot.disconnect(428);
+  await idle();
+  assert.deepEqual(bot.handled, []);
+  await bot.reopenAfter(5_000);
+  await idle();
+  assert.deepEqual(bot.handled, [command.key]);
+  assert.equal(sockets[0], bot.socket);
+  await bot.deliver('append', command);
+  assert.deepEqual(bot.handled, [command.key]);
+});
+
+for (const statusCode of [428, 401]) {
+  test(`un envío pendiente después de un cierre ${statusCode} respeta la sesión`, async () => {
+    const bot = await startBot();
+    const previous = bot.socket;
+    const content = { sticker: Buffer.from('resultado') };
+    bot.disconnect(statusCode);
+    const sending = previous.sendMessage(firstChat, content);
+    await idle();
+    assert.deepEqual(bot.sent, []);
+    await bot.reopenAfter(5_000);
+    await sending;
+    const expected = statusCode === 428 ? [{ socket: bot.socket, jid: firstChat, content }] : [];
+    assert.deepEqual(bot.sent, expected);
+  });
 }
 
 for (const type of ['notify', 'append']) {

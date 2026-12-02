@@ -126,12 +126,32 @@ const STARTUP_GRACE_S = 120;
 function newCommandSession() {
   return {
     sock: null,
+    connected: false,
+    waiting: null,
     handledIds: new Set(),
     oldestPendingTimestamp: Math.floor(Date.now() / 1000) - STARTUP_GRACE_S,
   };
 }
 
 let activeSession = newCommandSession();
+
+async function withConnectedSocket(session, run) {
+  while (session === activeSession && !session.connected) {
+    if (!session.waiting) {
+      let wake;
+      const promise = new Promise(resolve => { wake = resolve; });
+      session.waiting = { promise, wake };
+    }
+    await session.waiting.promise;
+  }
+  if (session === activeSession) return run(session.sock);
+}
+
+function wakeSession(session) {
+  session.waiting?.wake();
+  session.waiting = null;
+}
+
 let connectionInProgress = false;
 let reconnectTimer = null;
 let reconnectAttempts = 0;
@@ -232,7 +252,7 @@ async function handleMessage(message, session) {
   else logger.info(commandLog);
 
   try {
-    const run = () => plugin.handler(message, session.sock, reply, isGroup, body);
+    const run = () => withConnectedSocket(session, sock => plugin.handler(message, sock, reply, isGroup, body));
     await (owner ? runWithPriority(run) : run());
   } catch (e) {
     logger.error(`Error ejecutando ${cmd}: ${e?.stack || e}`);
@@ -331,12 +351,18 @@ async function connectToWhatsApp() {
       getMessage: async () => undefined,
       cachedGroupMetadata: jid => cachedGroupMetadata(jid, currentSock),
     });
-    installSendLimiter(currentSock);
+    const session = activeSession;
+    installSendLimiter(currentSock, run => withConnectedSocket(session, run));
     trackSentMessages(currentSock);
     installGroupCache(currentSock);
     installPendingProgress(currentSock);
-    const session = activeSession;
     session.sock = currentSock;
+
+    if (process.env.BOT_DEBUG_RECEIVE === '1') {
+      currentSock.ws.prependOnceListener('close', code => {
+        logger.info(`Cierre WebSocket de WhatsApp. Código: ${code ?? 'desconocido'}.`);
+      });
+    }
 
     currentSock.ev.on('creds.update', saveCreds);
 
@@ -370,6 +396,7 @@ async function connectToWhatsApp() {
       }
 
       if (connection === 'close') {
+        session.connected = false;
         const error = lastDisconnect?.error;
         const code = error?.output?.statusCode ?? error?.data?.reason ?? error?.statusCode;
         const loggedOut = code === DisconnectReason.loggedOut;
@@ -377,6 +404,7 @@ async function connectToWhatsApp() {
         if (code === 403) logger.error('Código 403: WhatsApp suspendió este número.');
         if (loggedOut) {
           activeSession = newCommandSession();
+          wakeSession(session);
           if (wasConnected) {
             logger.error('WhatsApp cerró la sesión del bot. Hay que vincularlo otra vez.');
           } else {
@@ -399,9 +427,12 @@ async function connectToWhatsApp() {
 
         if (!isLinked(state.creds)) pairingRequested = false;
         scheduleReconnect();
+        currentSock.ev.flush();
       }
 
       if (connection === 'open') {
+        session.connected = true;
+        wakeSession(session);
         wasConnected = true;
         reconnectAttempts = 0;
         if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
