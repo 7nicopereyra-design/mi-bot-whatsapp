@@ -26,13 +26,14 @@ start_time() {
 
 stop_old_copy() {
   [ -d /proc ] || return
-  local here dir pid cmd mine theirs found="" alive=""
+  local here dir pid cmd cwd mine theirs found="" alive=""
   here=$(pwd -P)
   mine=$(start_time $$) || mine=""
   for dir in /proc/[0-9]*; do
     pid=${dir#/proc/}
     [ "$pid" = "$$" ] || [ "$pid" = "$PPID" ] && continue
-    [ "$(readlink "$dir/cwd" 2>/dev/null)" = "$here" ] || continue
+    cwd=$(readlink "$dir/cwd" 2>/dev/null) || continue
+    [ "${cwd% (deleted)}" = "$here" ] || continue
     if [ -n "$mine" ]; then
       theirs=$(start_time "$pid") || continue
       [ "$theirs" -gt "$mine" ] && continue
