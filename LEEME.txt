@@ -1,7 +1,9 @@
 BOT DE STICKERS PARA TERMUX
 
 Qué hace el bot:
-  #s+a                       convierte un video en sticker con sonido
+  #menu                      muestra la lista de comandos
+                             (también sirve #ayuda, #help o #comandos)
+  #s+a                      convierte un video en sticker con sonido
   #s                         convierte una foto o video en sticker
                              (también sirve #sticker o #stiker)
   #s "hola"                  hace el sticker con el texto "hola" abajo
@@ -10,6 +12,7 @@ Qué hace el bot:
   #recortar [barras|blur]    deja un video en 1:1 (recorta los lados,
                              barras negras o fondo difuminado)
   #s-name "paquete" "autor"  le cambia el nombre y el autor a un sticker
+  #menu-owner                (solo el dueño) muestra los comandos del dueño
   #grupos on / #grupos off   (solo el dueño) deja que el bot funcione
                              o no en grupos
   #privado on / #privado off (solo el dueño) deja que el bot funcione
@@ -85,7 +88,16 @@ COSAS QUE DEBES SABER
 - No uses el mismo número de bot en dos teléfonos o computadoras a la vez.
 - También puedes usar los comandos desde el mismo número del bot, por
   ejemplo en el chat "Mensajes a mí mismo".
-- Para cambiar tu número personal, edita el archivo config/owners.json.
+- Para cambiar tu número personal (el del dueño), detén el bot con
+  Ctrl+C y escribe esta línea. Cambia 50212345678 por tu número nuevo,
+  todo junto y con código de país:
+
+     cd ~/botstickers && echo '["50212345678"]' > config/owners.json && bash start.sh
+
+  Para tener más de un dueño, sepáralos con comas:
+  ["50212345678", "50287654321"]
+  Si borras config/owners.json, el bot no te vuelve a pedir el número
+  hasta que lo vincules otra vez.
 - Si le pasas el bot a alguien, no le pases la carpeta baileys_auth_info
   ni el archivo config/owners.json. Ahí está tu sesión de WhatsApp.
 - Antes de usarlo, lee SEGURIDAD.txt. Ahí explica qué hace el bot con

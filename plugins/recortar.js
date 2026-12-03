@@ -7,6 +7,7 @@ const { sendReaction, filepathTemp, getMessageContent, unwrapMessage } = require
 const logger = require('../utils/logger');
 
 const MAX_SECONDS = 5 * 60;
+const TOO_LONG_MSG = `*⚠️ Video demasiado largo*\n\n› Duración máxima: ${MAX_SECONDS / 60} minutos.`;
 const MAX_BYTES = 50 * 1024 * 1024;
 const MAX_DOC_BYTES = 100 * 1024 * 1024;
 const FFMPEG_TIMEOUT = 300 * 1000;
@@ -24,9 +25,9 @@ function enqueue(task) {
 }
 
 const MODES = {
-  recorte: { aliases: ['recorte', 'recortar', 'crop', 'corte'], label: 'recortado' },
-  barras:  { aliases: ['barras', 'bordes', 'negro', 'pad'], label: 'con barras' },
-  blur:    { aliases: ['blur', 'fondo', 'difuminado', 'desenfoque'], label: 'con fondo difuminado' },
+  recorte: { aliases: ['recorte', 'recortar', 'crop', 'corte'], label: 'recortado', title: 'Video recortado' },
+  barras:  { aliases: ['barras', 'bordes', 'negro', 'pad'], label: 'con barras', title: 'Video con barras negras' },
+  blur:    { aliases: ['blur', 'fondo', 'difuminado', 'desenfoque'], label: 'con fondo difuminado', title: 'Video con fondo difuminado' },
 };
 
 function parseMode(arg) {
@@ -105,9 +106,9 @@ function buildArgs(inputPath, outputPath, mode, side, withAudio, hq) {
 
 async function toSquare(inputPath, outputPath, mode, hq) {
   const info = await probe(inputPath);
-  if (!info.hasVideo) throw Object.assign(new Error('sin stream de video'), { userMsg: 'El archivo no es un video válido.' });
+  if (!info.hasVideo) throw Object.assign(new Error('sin stream de video'), { userMsg: '*⚠️ Archivo inválido*\n\nEl archivo enviado no es un video válido.' });
   if (info.seconds > MAX_SECONDS) {
-    throw Object.assign(new Error('video muy largo'), { userMsg: `El video es muy largo (máx. ${MAX_SECONDS / 60} minutos).` });
+    throw Object.assign(new Error('video muy largo'), { userMsg: TOO_LONG_MSG });
   }
   const side = squareSide(info, mode, hq);
   await runFfmpeg(buildArgs(inputPath, outputPath, mode, side, info.hasAudio, hq));
@@ -141,7 +142,7 @@ async function downloadToFile(media, type, filePath, maxBytes) {
   let size = 0;
   for await (const chunk of stream) {
     size += chunk.length;
-    if (size > maxBytes) throw Object.assign(new Error('archivo demasiado grande'), { userMsg: 'El video es demasiado grande.' });
+    if (size > maxBytes) throw Object.assign(new Error('archivo demasiado grande'), { userMsg: '*⚠️ Límite de tamaño del video excedido*\n\nEl archivo supera el tamaño permitido.' });
     chunks.push(chunk);
   }
   fs.writeFileSync(filePath, Buffer.concat(chunks));
@@ -155,12 +156,22 @@ module.exports = {
     const chat   = message.key.remoteJid;
     const arg    = body.trim().split(/\s+/)[1];
 
-    const usage =
-      `Uso: responde a un video con *#recortar [modo]* para dejarlo en 1:1\n` +
-      `• *#recortar* — recorta los lados (por defecto)\n` +
-      `• *#recortar barras* — video completo con barras negras\n` +
-      `• *#recortar blur* — video completo con fondo difuminado\n` +
-      `Envíalo como *documento* para recibirlo en alta calidad.`;
+    const usage = [
+      '',
+      '╭─「 *EDITAR VIDEO* 」',
+      '╰─ _Formato cuadrado 1:1_',
+      '',
+      'Responde a un video con uno de estos comandos:',
+      '',
+      '› *#recortar*',
+      '   Recorta los lados (modo predeterminado).',
+      '› *#recortar barras*',
+      '   Mantiene el video completo con barras negras.',
+      '› *#recortar blur*',
+      '   Mantiene el video completo con fondo difuminado.',
+      '',
+      '_Envía el video como documento para recibirlo en alta calidad._',
+    ].join('\n');
 
     const mode = parseMode(arg);
     if (!mode) return reply(usage);
@@ -172,11 +183,11 @@ module.exports = {
     const maxBytes = asDoc ? MAX_DOC_BYTES : MAX_BYTES;
 
     const seconds = Number(source.media.seconds) || 0;
-    if (seconds > MAX_SECONDS) return reply(`El video es muy largo (máx. ${MAX_SECONDS / 60} minutos).`);
+    if (seconds > MAX_SECONDS) return reply(TOO_LONG_MSG);
     const size = Number(source.media.fileLength) || 0;
-    if (size > maxBytes) return reply(`El video es demasiado grande (máx. ${maxBytes / 1048576} MB).`);
+    if (size > maxBytes) return reply(`*⚠️ Límite de tamaño del video excedido*\n\n› Tamaño máximo: ${maxBytes / 1048576} MB.`);
 
-    if (queue.pending >= MAX_QUEUE) return reply('Hay muchos videos en proceso, intenta en un momento.');
+    if (queue.pending >= MAX_QUEUE) return reply('*🕐 Cola de videos llena*\n\nHay demasiados videos en proceso. Inténtalo de nuevo en un momento.');
 
     await sendReaction(sock, message, '⌛');
 
@@ -190,7 +201,7 @@ module.exports = {
         side = await toSquare(inputPath, outputPath, mode, asDoc);
       });
 
-      const caption = `1:1 ${MODES[mode].label} (${side}x${side})`;
+      const caption = `*✅ ${MODES[mode].title}*\n› Formato: 1:1\n› Resolución: ${side} × ${side}`;
       const baseName = (source.media.fileName || 'video').replace(/\.[^.]+$/, '');
       const content = asDoc
         ? { document: fs.readFileSync(outputPath), mimetype: 'video/mp4', fileName: `${baseName}_1x1.mp4`, caption }
@@ -203,7 +214,9 @@ module.exports = {
       logger.error('[#recortar] Error: ' + err.message);
       await sendReaction(sock, message, '❌');
       const timedOut = /timeout|SIGKILL/i.test(err.message);
-      reply(err.userMsg || (timedOut ? 'El video tardó demasiado y se canceló.' : 'Error convirtiendo el video a 1:1.'));
+      reply(err.userMsg || (timedOut
+        ? '*❌ Conversión cancelada*\n\nEl video tardó demasiado en procesarse.'
+        : '*❌ Error de conversión*\n\nNo se pudo convertir el video al formato 1:1.'));
     } finally {
       try { fs.unlinkSync(inputPath); } catch {}
       try { fs.unlinkSync(outputPath); } catch {}

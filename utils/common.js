@@ -16,6 +16,7 @@ function unwrapOnce(m) {
     m.viewOnceMessageV2?.message ||
     m.viewOnceMessageV2Extension?.message ||
     m.documentWithCaptionMessage?.message ||
+    m.limitSharingMessage?.message ||
     m.editedMessage?.message ||
     m.associatedChildMessage?.message ||
     m.groupStatusMessage?.message ||
@@ -33,21 +34,20 @@ function unwrapMessage(m) {
   return m;
 }
 
-const MEDIA_ALBUM = 1;
-const MEDIA_KEYS = ['imageMessage', 'videoMessage'];
+// MessageAssociation.AssociationType: HD video, HD image, motion photo, HEVC video.
+const DUAL_UPLOAD_TYPES = new Set([5, 10, 12, 19]);
 
-function isDualUploadCopy(message) {
+function dualUploadParentId(message) {
   let m = message?.message;
   for (let i = 0; i < 6 && m; i++) {
     const assoc = m.messageContextInfo?.messageAssociation;
-    if (assoc?.parentMessageKey?.id && assoc.associationType !== MEDIA_ALBUM) return true;
-    for (const k of MEDIA_KEYS) {
-      const paired = Number(m[k]?.contextInfo?.pairedMediaType);
-      if (paired > 0 && paired % 2 === 0) return true;
+    if (DUAL_UPLOAD_TYPES.has(assoc?.associationType)) {
+      const parent = assoc.parentMessageKey;
+      if (parent?.id && (!parent.remoteJid || parent.remoteJid === message.key.remoteJid)) return parent.id;
     }
     m = unwrapOnce(m);
   }
-  return false;
+  return null;
 }
 
 function getMessageContent(message) {
@@ -71,4 +71,4 @@ function filepathTemp(prefix, ext = '.tmp') {
   return path.join(dir, name);
 }
 
-module.exports = { sendReaction, getMessageContent, unwrapMessage, isDualUploadCopy, filepathTemp };
+module.exports = { sendReaction, getMessageContent, unwrapMessage, dualUploadParentId, filepathTemp };

@@ -23,7 +23,7 @@ function message(id, chat = firstChat, time = Date.now()) {
 }
 
 async function startBot(onCommand = noop) {
-  const { makeEventBuffer } = await import('@whiskeysockets/baileys');
+  const { makeEventBuffer, proto } = await import('@whiskeysockets/baileys');
   const startTime = Date.now();
   let now = startTime;
   let reconnect;
@@ -33,12 +33,14 @@ async function startBot(onCommand = noop) {
   const errors = [];
   const plugin = {
     command: '#s',
+    aliases: ['#s+a'],
     handler(msg, sock) {
       handled.push(msg.key);
       return onCommand(msg, sock);
     },
   };
   const baileys = {
+    proto,
     default() {
       socket = {
         ev: makeEventBuffer({ debug: noop, trace: noop, warn: noop }), ws: new EventEmitter(),
@@ -178,6 +180,62 @@ test('dos chats pueden enviar comandos con el mismo identificador', async () => 
   const second = message('shared', otherChat);
   await bot.deliver('notify', first, second);
   assert.deepEqual(bot.handled, [first.key, second.key]);
+});
+
+test('recupera una sola vez el video que el búfer entrega únicamente en el historial reciente', async () => {
+  const bot = await startBot();
+  const { proto } = await import('@whiskeysockets/baileys');
+  const { RECENT, ON_DEMAND, FULL } = proto.HistorySync.HistorySyncType;
+  const video = message('video');
+  video.message = { videoMessage: { caption: '#s+a' } };
+  const history = (syncType, messages) => bot.socket.ev.emit('messaging-history.set', {
+    syncType, messages, chats: [], contacts: [],
+  });
+  history(ON_DEMAND, [message('pedido')]);
+  history(FULL, [message('completo')]);
+  bot.socket.ev.buffer();
+  history(RECENT, [message('anterior', firstChat, bot.startTime - 5000), video]);
+  await bot.deliver('notify', video);
+  assert.deepEqual(bot.handled, []);
+  bot.socket.ev.flush();
+  await idle();
+  assert.deepEqual(bot.handled, [video.key]);
+  await bot.deliver('append', video);
+  assert.deepEqual(bot.handled, [video.key]);
+});
+
+function videoMessage(id, caption, parent, associationType = 5) {
+  const msg = message(id);
+  msg.message = { videoMessage: { caption } };
+  if (parent) {
+    msg.message.messageContextInfo = { messageAssociation: { parentMessageKey: { id: parent }, associationType } };
+    msg.message = { associatedChildMessage: { message: msg.message } };
+  }
+  return msg;
+}
+
+for (const childFirst of [true, false]) {
+  test(`el video SD y su copia HD producen un sticker aunque llegue primero ${childFirst ? 'HD' : 'SD'}`, async () => {
+    const bot = await startBot();
+    const parent = videoMessage('sd', '#s+a');
+    const child = videoMessage('hd', '#s+a', 'sd');
+    const [first, second] = childFirst ? [child, parent] : [parent, child];
+    await bot.deliver('notify', first);
+    await bot.deliver('append', second, first);
+    assert.deepEqual(bot.handled, [first.key]);
+  });
+}
+
+test('acepta una descripción exclusiva de HD y los videos independientes que comparten un álbum', async () => {
+  const bot = await startBot();
+  const child = videoMessage('hd', '#s+a', 'sd');
+  const orphan = videoMessage('sin-enlace', '#s+a');
+  orphan.message.videoMessage.contextInfo = { pairedMediaType: 2 };
+  orphan.message = { limitSharingMessage: { message: orphan.message } };
+  const album = ['a', 'b'].map(id => videoMessage(id, '#s+a', 'album', 1));
+  const other = videoMessage('otra-asociacion', '#s+a', 'sd', 14);
+  await bot.deliver('notify', videoMessage('sd', ''), child, orphan, ...album, other);
+  assert.deepEqual(bot.handled, [child, orphan, ...album, other].map(m => m.key));
 });
 
 test('tras una desconexión larga se reciben los comandos pendientes del proceso actual', async () => {

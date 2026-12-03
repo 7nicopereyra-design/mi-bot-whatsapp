@@ -214,7 +214,7 @@ module.exports = {
     const chat = message.key.remoteJid;
 
     const target = getStickerTarget(message);
-    if (!target) return reply('Responde a un sticker animado con *#tomp4*.');
+    if (!target) return reply('*Sticker a video*\n\nResponde a un sticker animado con `#tomp4`.');
 
     await sendReaction(sock, message, '⏳');
 
@@ -225,7 +225,7 @@ module.exports = {
       const buffer = await downloadMediaMessage(target, 'buffer', {});
       if (!isWebp(buffer)) {
         await sendReaction(sock, message, '❌');
-        return reply('Ese tipo de sticker no se puede pasar a video.');
+        return reply('*⚠️ Sticker no compatible*\n\nEste tipo de sticker no se puede convertir en video.');
       }
       const img = await loadSticker(buffer);
 
@@ -247,7 +247,7 @@ module.exports = {
       if (err instanceof FfmpegBusyError) return sendReaction(sock, message, '🕐');
       logger.error('Error en #tomp4: ' + err.message);
       await sendReaction(sock, message, '❌');
-      reply('No se pudo convertir el sticker. Asegúrate de que sea un sticker animado.');
+      reply('*❌ Conversión fallida*\n\nNo se pudo convertir el sticker. Comprueba que sea animado.');
     } finally {
       for (const p of [outputPath, audioPath]) {
         try { fs.unlinkSync(p); } catch {}

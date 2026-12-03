@@ -2,6 +2,8 @@
 
 const fs = require('fs');
 const path = require('path');
+const { Image } = require('node-webpmux');
+const { loadBaileys } = require('./baileys');
 const { unwrapMessage } = require('./common');
 
 const SOUND_STICKER_FIELD = 134;
@@ -175,20 +177,14 @@ function installEncode(proto) {
   }
 }
 
-function isAnimatedWebp(buf) {
-  return Buffer.isBuffer(buf) && buf.length > 16 &&
-    buf.toString('ascii', 8, 12) === 'WEBP' && buf.indexOf('ANIM', 12, 'ascii') !== -1;
-}
-
-let baileysPromise;
-const loadBaileys = () => (baileysPromise ||= import('@whiskeysockets/baileys'));
-
 async function sendSoundSticker(sock, jid, { sticker, audio, seconds, waveform }, options = {}) {
   const { generateWAMessageContent, generateWAMessageFromContent, prepareWAMessageMedia } = await loadBaileys();
   const upload = sock.waUploadToServer;
+  const image = new Image();
+  await image.load(sticker);
 
   const [stickerContent, { audioMessage }] = await Promise.all([
-    generateWAMessageContent({ sticker }, { upload }),
+    generateWAMessageContent({ sticker, width: image.width, height: image.height, isAnimated: image.hasAnim }, { upload }),
     prepareWAMessageMedia({ audio, mimetype: 'audio/ogg; codecs=opus' }, { upload }),
   ]);
   if (seconds) audioMessage.seconds = Math.round(seconds);
@@ -201,7 +197,6 @@ async function sendSoundSticker(sock, jid, { sticker, audio, seconds, waveform }
   const { stickerMessage, messageContextInfo } = built.message;
   stickerMessage.audioMessage = audioMessage;
 
-  stickerMessage.isAnimated = isAnimatedWebp(sticker);
   stickerMessage.stickerSentTs = Date.now();
   stickerMessage.isAvatar = false;
   stickerMessage.isAiSticker = false;

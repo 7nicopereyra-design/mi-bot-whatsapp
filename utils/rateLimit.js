@@ -45,17 +45,17 @@ setInterval(() => {
     if (now - at >= NOTICE_GAP_MS) lastNotice.delete(id);
 }, 60 * 1000).unref();
 
-function shouldNotify(id, now) {
-  const at = lastNotice.get(id);
-  if (at && now - at < NOTICE_GAP_MS) return false;
-  lastNotice.set(id, now);
+function shouldNotifyLimit({ noticeId }) {
+  const now = Date.now();
+  const at = lastNotice.get(noticeId);
+  if (at !== undefined && now - at < NOTICE_GAP_MS) return false;
+  lastNotice.set(noticeId, now);
   return true;
 }
 
-function limited(reason, remainingMs, noticeId, now) {
+function limited(reason, remainingMs, noticeId) {
   const remaining = Math.max(1, Math.ceil(remainingMs / 1000));
-  const notify = reason !== 'cooldown' && shouldNotify(noticeId, now);
-  return { limited: true, reason, remaining, notify };
+  return { limited: true, reason, remaining, noticeId };
 }
 
 function checkRateLimit(userId, { chatId, isGroup = false, heavy = false, sticker = false, exempt = false, full = true } = {}) {
@@ -66,7 +66,7 @@ function checkRateLimit(userId, { chatId, isGroup = false, heavy = false, sticke
     const active = heavy ? ['cooldown', 'heavyCooldown'] : ['cooldown'];
     for (const reason of active) {
       const at = gaps[reason].last.get(userId);
-      if (at && now - at < gaps[reason].ms) return limited(reason, at + gaps[reason].ms - now, userId, now);
+      if (at && now - at < gaps[reason].ms) return limited(reason, at + gaps[reason].ms - now, userId);
     }
   }
 
@@ -81,7 +81,7 @@ function checkRateLimit(userId, { chatId, isGroup = false, heavy = false, sticke
     const list = recent(win, id, now);
     if (list.length >= win.max) {
       const noticeId = reason === 'group' ? `group:${id}` : userId;
-      return limited(reason, list[0] + win.ms - now, noticeId, now);
+      return limited(reason, list[0] + win.ms - now, noticeId);
     }
   }
 
@@ -98,12 +98,12 @@ function checkRateLimit(userId, { chatId, isGroup = false, heavy = false, sticke
 }
 
 function rateLimitMessage({ reason, remaining }) {
-  if (reason === 'sticker') return `Llegaste al límite de ${STICKER_MAX} stickers por hora. Podrás hacer más en ${Math.ceil(remaining / 60)} min.`;
-  if (reason === 'group') return `El bot está recibiendo muchos comandos en este grupo. Esperen ${remaining}s.`;
-  if (reason === 'heavy') return `Solo puedes usar ${HEAVY_MAX} conversiones por minuto. Espera ${remaining}s.`;
-  if (reason === 'heavyCooldown') return `Espera ${remaining}s antes de otra conversión.`;
-  if (reason === 'cooldown') return `Espera ${remaining}s entre comandos.`;
-  return `Vas muy rápido. Espera ${remaining}s.`;
+  if (reason === 'sticker') return `*🕐 Límite por hora alcanzado*\n\n› Límite: ${STICKER_MAX} stickers por hora.\n› Tiempo restante: ${Math.ceil(remaining / 60)} min.\n\nPodrás crear más stickers cuando termine la espera.`;
+  if (reason === 'group') return `*🕐 Grupo ocupado*\n\nEl bot está recibiendo demasiados comandos en este grupo.\n\n_Tiempo de espera: ${remaining} s._`;
+  if (reason === 'heavy') return `*🕐 Límite de conversiones*\n\n› Límite: ${HEAVY_MAX} conversiones por minuto.\n› Tiempo de espera: ${remaining} s.`;
+  if (reason === 'heavyCooldown') return `*🕐 Espera un momento*\n\nPodrás realizar otra conversión en ${remaining} s.`;
+  if (reason === 'cooldown') return `*🕐 Intervalo entre comandos*\n\nEspera ${remaining} s antes de enviar otro comando.`;
+  return `*🕐 Demasiadas solicitudes*\n\nEspera ${remaining} s antes de continuar.`;
 }
 
-module.exports = { checkRateLimit, rateLimitMessage, HEAVY_COMMANDS, STICKER_COMMANDS };
+module.exports = { checkRateLimit, shouldNotifyLimit, rateLimitMessage, HEAVY_COMMANDS, STICKER_COMMANDS };

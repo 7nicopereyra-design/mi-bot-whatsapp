@@ -14,10 +14,10 @@ así que puedes abrirlos y leer lo que hacen.
 
 - Se conecta a tu WhatsApp como dispositivo vinculado, igual que
   WhatsApp Web.
-- Responde solo cuando alguien manda un comando (#s, #s+a, #toimg,
+- Responde solo cuando alguien manda un comando (#menu, #s, #s+a, #toimg,
   #tomp4, #recortar, #s-name y los del dueño). Nunca manda mensajes por
   su cuenta ni publica estados.
-- Los comandos del dueño (#grupos, #privado, #limite, #listagrupos,
+- Los comandos del dueño (#menu-owner, #grupos, #privado, #limite, #listagrupos,
   #permitir, #quitar, #paquete y #duracion) solo funcionan con tu número personal. Si otra persona los
   manda, el bot no le contesta.
 - Convierte en stickers las fotos y videos que le mandan, y borra solo
@@ -101,6 +101,7 @@ https://github.com/user-attachments/assets/dbd03b35-76f3-4806-a1fa-f1958b2dbc60
 
 | Comando | Qué hace |
 | --- | --- |
+| `#menu` | Muestra la lista de comandos |
 | `#s` | Convierte una foto o video en sticker |
 | `#s "hola"` | Sticker con el texto "hola" abajo |
 | `#s <link>` | Sticker desde un link (TikTok, Facebook, X, YouTube, Instagram o Pinterest), recortado cuadrado y centrado |
@@ -127,6 +128,7 @@ chats privados.
 
 | Comando | Qué hace |
 | --- | --- |
+| `#menu-owner` | Muestra la lista de comandos del dueño |
 | `#grupos on` / `#grupos off` | Deja que el bot funcione o no en grupos |
 | `#privado on` / `#privado off` | Deja que el bot funcione o no en chats privados |
 | `#limite on` / `#limite off` | Activa o quita el límite de comandos para todos (viene apagado) |
@@ -144,6 +146,28 @@ chats privados.
 El número de `#permitir` y `#quitar` es el que aparece en `#listagrupos`.
 También puedes mandar `#permitir` o `#quitar` dentro del grupo, sin número.
 Si no hay grupos permitidos, el bot funciona en todos.
+
+#### Cambiar el número del dueño
+
+El bot pide el número del dueño solo cuando lo vinculas por primera vez.
+Para cambiarlo después, edita `config/owners.json` y reinicia el bot.
+
+En Termux, detén el bot con Ctrl+C y escribe esta línea. Cambia
+50212345678 por tu número nuevo, todo junto y con código de país:
+
+```
+cd ~/botstickers && echo '["50212345678"]' > config/owners.json && bash start.sh
+```
+
+En Windows, cierra el bot, abre `config\owners.json`, cambia el número que
+está entre comillas, guarda el archivo y abre `iniciar.bat`.
+
+Para tener más de un dueño, separa los números con comas:
+`["50212345678", "50287654321"]`.
+
+Si borras `config/owners.json`, el bot no te vuelve a pedir el número
+hasta que lo vincules otra vez. Mientras tanto, los comandos del dueño solo
+funcionan desde el mismo número del bot.
 
 Si no usas `#paquete`, los stickers salen con el paquete OPglobalBOT y con el
 nombre de quien los hizo como autor. Con `#paquete` todos salen con el
@@ -283,24 +307,24 @@ Para que vaya más rápido:
 
 </details>
 
-# EL NUMERO TIENE QUE ESTAR TODO JUNTO CON CODIGO DE AREA DE PAÍS Y SIN ESPACIOS POR EJEMPLO:
-+502 1234 5678 : (Esto no debe tener espacios)
-+50212345678 : (Así tiene que quedar)
-## Termux
+## Android (Termux)
 
-### Instalar
+### Instalar el bot
 
-Instala Termux desde [F-Droid](https://f-droid.org/packages/com.termux/),
-[GitHub](https://github.com/termux/termux-app/releases) o la
-[Play Store](https://play.google.com/store/apps/details?id=com.termux)
-y escribe:
+1. Instala la app Termux desde [F-Droid](https://f-droid.org/packages/com.termux/),
+   [GitHub](https://github.com/termux/termux-app/releases) o la
+   [Play Store](https://play.google.com/store/apps/details?id=com.termux).
+2. Para instalar el bot, abre Termux, pega esta línea y presiona Enter:
 
-```bash
-pkg update -y && pkg upgrade -y -o Dpkg::Options::="--force-confnew" && pkg install -y git && git clone https://github.com/opgbl/botstickers ~/botstickers && cd ~/botstickers && bash start.sh
-```
+   ```bash
+   pkg update -y && pkg upgrade -y -o Dpkg::Options::="--force-confnew" && pkg install -y git && git clone https://github.com/opgbl/botstickers ~/botstickers && cd ~/botstickers && bash start.sh
+   ```
 
-La primera vez instala todo lo necesario y te pregunta cómo vincular el
-bot: `1` con código o `2` con QR.
+   La primera vez tarda unos minutos, porque descarga todo lo que el bot necesita.
+3. Elige cómo vincular el bot: `1` con código o `2` con QR.
+4. El bot te pide tu número personal, el del dueño. Si elegiste código, antes
+   te pide también el número que vas a vincular. Escribe los números todo
+   junto, con código de país y sin espacios: `+50212345678`, no `+502 1234 5678`.
 
 Si te sale `dpkg was interrupted, you must manually run 'dpkg --configure -a'`,
 una instalación anterior de Termux se quedó a medias. Copia esto y luego
@@ -404,7 +428,7 @@ anterior funcionó, reinstala Termux desde cero:
    teléfonos dice "Forzar detención").
 2. Entra en "Almacenamiento" y toca "Borrar datos" y "Borrar caché".
 3. Abre Termux y vuelve a instalar el bot con el comando de
-   [Instalar](#instalar).
+   [Instalar el bot](#instalar-el-bot).
 
 Esto borra todo lo que había en Termux, también el bot y su sesión, así que
 tendrás que vincularlo otra vez. Antes de vincularlo, cierra en WhatsApp la
@@ -432,7 +456,7 @@ dispositivo vinculado").
 
 ## Windows
 
-### Instalar
+### Instalar el bot
 
 1. Instala [Node.js](https://nodejs.org) (versión 20 o más nueva).
 2. Instala ffmpeg. En PowerShell o CMD:
@@ -442,8 +466,24 @@ dispositivo vinculado").
    ```
 
 3. Descarga el bot en Code > Download ZIP y descomprímelo.
-4. Abre `iniciar.bat`. La primera vez instala las dependencias y te
-   pregunta cómo vincular el bot, igual que en Termux.
+
+   También puedes descargarlo con Git. Si no lo tienes, instálalo en
+   PowerShell o CMD con `winget install Git.Git`, cierra la ventana y abre
+   otra. Después escribe:
+
+   ```
+   git clone https://github.com/opgbl/botstickers
+   ```
+
+   El bot queda en la carpeta `botstickers`, dentro de la carpeta donde
+   escribiste el comando. Si no cambiaste de carpeta, es
+   `C:\Users\TuUsuario\botstickers`.
+
+4. Abre `iniciar.bat`. La primera vez instala las dependencias.
+5. Elige cómo vincular el bot: `1` con código o `2` con QR.
+6. El bot te pide tu número personal, el del dueño. Si elegiste código, antes
+   te pide también el número que vas a vincular. Escribe los números todo
+   junto, con código de país y sin espacios: `+50212345678`, no `+502 1234 5678`.
 
 ### Detener el bot
 
@@ -462,12 +502,18 @@ pregunta si quieres actualizar. Escribe `si` y Enter. No pierdes la sesión
 ni tus ajustes.
 
 Si `iniciar.bat` nunca dice "Buscando actualizaciones...", tienes una
-versión vieja y hay que actualizar a mano una vez: detén el bot, descarga
-otra vez el ZIP y descomprímelo. Copia a la carpeta nueva la carpeta
-`baileys_auth_info` y los archivos
-`config/owners.json` y `config/settings.json` de la vieja, y abre
-`iniciar.bat`. Si `config/settings.json` no existe, es porque nunca usaste
-los comandos del dueño.
+versión vieja que no se actualiza sola. Actualízala a mano una vez:
+
+1. Detén el bot.
+2. Descarga otra vez el ZIP y descomprímelo en una carpeta nueva.
+3. Copia de la carpeta vieja a la nueva la carpeta `baileys_auth_info` y
+   los archivos `config/owners.json` y `config/settings.json`. Si
+   `config/settings.json` no existe, es porque nunca usaste los comandos
+   del dueño y no hace falta copiarlo.
+4. Abre `iniciar.bat` en la carpeta nueva.
+
+Si descargaste el bot con Git, basta con escribir `git pull` en la carpeta
+del bot y abrir `iniciar.bat`.
 
 ### Problemas de conexión o volver a vincular
 

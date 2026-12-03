@@ -24,8 +24,20 @@ function tellWaiting(notice, entry) {
 class FfmpegBusyError extends Error {
   constructor() {
     super('cola de ffmpeg llena');
-    this.userMsg = 'El bot está procesando muchos archivos ahora mismo. Intenta en un momento.';
+    this.userMsg = '*🕐 Bot ocupado*\n\nHay demasiados archivos en proceso. Inténtalo de nuevo en un momento.';
   }
+}
+
+function logSystemKill(signal) {
+  const who = process.platform === 'android' ? 'Android' : 'El sistema';
+  const why = process.platform === 'android'
+    ? 'Suele pasar cuando Termux está en segundo plano o el teléfono tiene poca memoria.'
+    : 'Suele pasar cuando falta memoria.';
+  logger.warn(`${who} cerró ffmpeg (señal ${signal}). ${why}`);
+}
+
+function systemKillError(signal) {
+  return Object.assign(new Error(`ffmpeg: el sistema lo cerró (${signal})`), { systemKill: signal });
 }
 
 function acquire() {
@@ -65,9 +77,13 @@ function execFfmpeg(file, args, options, callback) {
   const { onSpawn, ...execOptions } = options || {};
   acquire().then((release) => {
     try {
-      const child = execFile(file, args, execOptions, (...res) => {
+      const child = execFile(file, args, execOptions, (err, ...res) => {
         release();
-        callback?.(...res);
+        if (err?.signal && !err.killed) {
+          err.systemKill = err.signal;
+          logSystemKill(err.signal);
+        }
+        callback?.(err, ...res);
       });
       onSpawn?.(child);
     } catch (err) {
@@ -108,4 +124,4 @@ function installFluentFfmpegQueue() {
   proto._spawnFfmpeg = queued;
 }
 
-module.exports = { execFfmpeg, installFluentFfmpegQueue, FfmpegBusyError, runWithPriority, hasPriority, withQueueNotice };
+module.exports = { execFfmpeg, logSystemKill, systemKillError, installFluentFfmpegQueue, FfmpegBusyError, runWithPriority, hasPriority, withQueueNotice };

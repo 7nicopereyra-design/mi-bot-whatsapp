@@ -6,9 +6,9 @@ const pino = require('pino');
 const qrcode = require('qrcode-terminal');
 const logger = require('./utils/logger');
 require('./utils/quietSignal').installQuietSignal();
-const { getMessageContent, isDualUploadCopy } = require('./utils/common');
+const { getMessageContent, dualUploadParentId } = require('./utils/common');
 const { loadBaileys } = require('./utils/baileys');
-const { checkRateLimit, rateLimitMessage, HEAVY_COMMANDS, STICKER_COMMANDS } = require('./utils/rateLimit');
+const { checkRateLimit, shouldNotifyLimit, rateLimitMessage, HEAVY_COMMANDS, STICKER_COMMANDS } = require('./utils/rateLimit');
 const { isOwner, isOwnerMessage, addOwner, OWNERS } = require('./config/owner');
 const { isChatAllowed, getSetting } = require('./config/settings');
 const { findLink } = require('./utils/linkMedia');
@@ -21,7 +21,7 @@ const { installFluentFfmpegQueue, runWithPriority } = require('./utils/ffmpegQue
 installFluentFfmpegQueue();
 
 const commands = new Map();
-for (const name of ['stickers', 'toimg', 'tomp4', 'namesticker', 'recortar', 'owner']) {
+for (const name of ['stickers', 'toimg', 'tomp4', 'namesticker', 'recortar', 'owner', 'menu']) {
   const plugin = require(`./plugins/${name}`);
   for (const c of [plugin.command, ...(plugin.aliases || [])]) commands.set(c, plugin);
 }
@@ -129,7 +129,7 @@ function newCommandSession() {
     connected: false,
     waiting: null,
     handledIds: new Set(),
-    oldestPendingTimestamp: Math.floor(Date.now() / 1000) - STARTUP_GRACE_S,
+    startedAt: Math.floor(Date.now() / 1000),
   };
 }
 
@@ -212,7 +212,7 @@ async function handleMessage(message, session) {
   if (!body) return;
   const cmd = body.split(/\s+/, 1)[0].toLowerCase();
   const plugin = commands.get(cmd);
-  if (!plugin || !firstTime(message.key, session.handledIds)) return;
+  if (!plugin || !firstTime(message, session.handledIds)) return;
 
   const isGroup = chatId.endsWith('@g.us');
   const senderId = (message.key.participant || chatId).replace(/:\d+@/, '@');
@@ -244,7 +244,7 @@ async function handleMessage(message, session) {
   }
   if (limit.limited) {
     logger.info(commandLog);
-    if (limit.notify) await reply(rateLimitMessage(limit));
+    if (shouldNotifyLimit(limit)) await reply(rateLimitMessage(limit));
     return;
   }
 
@@ -267,23 +267,24 @@ function isRecent(message, oldestPendingTimestamp) {
 
 const MAX_HANDLED_IDS = 1000;
 
-function firstTime({ remoteJid, fromMe, id }, handledIds) {
+function firstTime(message, handledIds) {
+  const { remoteJid, fromMe, id } = message.key;
   if (!id) return true;
-  const key = `${remoteJid},${fromMe ? 1 : 0},${id}`;
-  if (handledIds.has(key)) return false;
-  handledIds.add(key);
-  if (handledIds.size > MAX_HANDLED_IDS) handledIds.delete(handledIds.values().next().value);
-  return true;
+  const prefix = `${remoteJid},${fromMe ? 1 : 0},`;
+  const parent = dualUploadParentId(message);
+  const keys = parent ? [prefix + parent, prefix + id] : [prefix + id];
+  const seen = keys.some(key => handledIds.has(key));
+  for (const key of keys) handledIds.add(key);
+  while (handledIds.size > MAX_HANDLED_IDS) handledIds.delete(handledIds.values().next().value);
+  return !seen;
 }
 
-async function handleMessagesUpsert({ messages, type }, session) {
-  for (const message of messages || []) rememberSoundSticker(message);
-  if (type !== 'notify' && type !== 'append') return;
+async function handleCommandBatch(messages, session, since) {
   for (const message of messages || []) {
     if (session !== activeSession) return;
-    if (type === 'append' && !isRecent(message, session.oldestPendingTimestamp)) continue;
+    if (since !== undefined && !isRecent(message, since)) continue;
     try {
-      if (!isDualUploadCopy(message)) await handleMessage(message, session);
+      await handleMessage(message, session);
     } catch (e) {
       logger.error(`Error procesando mensaje: ${e.message}`);
     }
@@ -442,13 +443,24 @@ async function connectToWhatsApp() {
       }
     });
 
-    currentSock.ev.on('messages.upsert', (batch) => {
+    currentSock.ev.on('messages.upsert', ({ messages = [], type }) => {
       if (currentSock !== activeSession.sock) return;
       if (process.env.BOT_DEBUG_RECEIVE === '1') {
-        const pending = batch.messages.filter(m => m.messageStubType === proto.WebMessageInfo.StubType.CIPHERTEXT);
-        logger.info(`Recepción ${batch.type}: ${batch.messages.length} mensajes, ${pending.length} avisos sin descifrar.`);
+        const pending = messages.filter(m => m.messageStubType === proto.WebMessageInfo.StubType.CIPHERTEXT);
+        logger.info(`Recepción ${type}: ${messages.length} mensajes, ${pending.length} avisos sin descifrar.`);
       }
-      return handleMessagesUpsert(batch, session);
+      for (const message of messages) rememberSoundSticker(message);
+      if (type === 'notify') return handleCommandBatch(messages, session);
+      if (type === 'append') return handleCommandBatch(messages, session, session.startedAt - STARTUP_GRACE_S);
+    });
+
+    currentSock.ev.on('messaging-history.set', ({ messages, syncType }) => {
+      if (currentSock !== activeSession.sock) return;
+      const { INITIAL_BOOTSTRAP, RECENT } = proto.HistorySync.HistorySyncType;
+      if (syncType !== INITIAL_BOOTSTRAP && syncType !== RECENT) return;
+      // Baileys puede entregar un mensaje nuevo solo en el historial si coincide con un upsert en el búfer.
+      const since = Math.max(session.startedAt, Math.floor(Date.now() / 1000) - STARTUP_GRACE_S);
+      return handleCommandBatch(messages, session, since);
     });
   } catch (error) {
     logger.error(`No se pudo iniciar la conexión: ${error?.stack || error}`);
