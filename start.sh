@@ -64,6 +64,7 @@ if [ "$IS_TERMUX" = 1 ]; then
   [ -f "$PREFIX/share/fonts/TTF/DejaVuSans-Bold.ttf" ] || NEED="$NEED ttf-dejavu"
   if [ -n "$NEED" ]; then
     echo "Instalando$NEED"
+    mkdir -p "${PREFIX%/files/usr}/cache/apt/archives/partial" 2>/dev/null
     pkg update -y && pkg upgrade -y && pkg install -y $NEED || { echo "No se pudo instalar:$NEED"; exit 1; }
   fi
 else
