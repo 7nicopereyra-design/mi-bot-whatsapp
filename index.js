@@ -122,6 +122,7 @@ function askOwnerNumber() {
   return ask().finally(() => rl.close());
 }
 
+const DEBUG_RECEIVE = process.env.BOT_DEBUG_RECEIVE === '1';
 const STARTUP_GRACE_S = 120;
 function newCommandSession() {
   return {
@@ -319,7 +320,9 @@ async function connectToWhatsApp() {
     } = baileys;
     installSoundStickerSupport(proto, logger);
 
-    const baileysLogger = pino({ level: 'silent' });
+    const baileysLogger = DEBUG_RECEIVE
+      ? pino({ level: 'debug' }, pino.destination(path.join(__dirname, 'logs', 'baileys-debug.log')))
+      : pino({ level: 'silent' });
     let { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
     if (!isLinked(state.creds) && !sessionReset) {
       sessionReset = true;
@@ -359,7 +362,7 @@ async function connectToWhatsApp() {
     installPendingProgress(currentSock);
     session.sock = currentSock;
 
-    if (process.env.BOT_DEBUG_RECEIVE === '1') {
+    if (DEBUG_RECEIVE) {
       currentSock.ws.prependOnceListener('close', code => {
         logger.info(`Cierre WebSocket de WhatsApp. Código: ${code ?? 'desconocido'}.`);
       });
@@ -445,9 +448,12 @@ async function connectToWhatsApp() {
 
     currentSock.ev.on('messages.upsert', ({ messages = [], type }) => {
       if (currentSock !== activeSession.sock) return;
-      if (process.env.BOT_DEBUG_RECEIVE === '1') {
-        const pending = messages.filter(m => m.messageStubType === proto.WebMessageInfo.StubType.CIPHERTEXT);
-        logger.info(`Recepción ${type}: ${messages.length} mensajes, ${pending.length} avisos sin descifrar.`);
+      if (DEBUG_RECEIVE) {
+        for (const m of messages) {
+          const text = (getMessageContent(m) || '').slice(0, 30);
+          const stub = m.messageStubType ? ` stub ${m.messageStubType} ${m.messageStubParameters?.[0] || ''}` : '';
+          logger.info(`Recepción ${type}: ${m.key?.remoteJid}${stub} "${text}"`);
+        }
       }
       for (const message of messages) rememberSoundSticker(message);
       if (type === 'notify') return handleCommandBatch(messages, session);

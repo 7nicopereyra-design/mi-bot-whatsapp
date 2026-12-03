@@ -430,8 +430,15 @@ rm -rf ~/botstickers/baileys_auth_info && cd ~/botstickers && bash start.sh
 
 ### If the bot no longer replies to your commands
 
-If the bot says "Bot Conectado" but doesn't answer commands, and nothing
-above worked, reinstall Termux from scratch:
+Versions of the bot from before December 3, 2026 stopped receiving messages
+even though they said "Bot Conectado". This happened because WhatsApp
+changed how it sends contacts' status updates. First update the bot (see
+[Update the bot](#update-the-bot)). The first time it starts after the
+update, the bot can take a few minutes to catch up on pending messages.
+Commands sent to it while it was stuck get no reply.
+
+If the bot still doesn't answer commands after updating, and nothing above
+worked, reinstall Termux from scratch:
 
 1. Go to Settings → Apps → Termux and tap "Force stop".
 2. Open "Storage" and tap "Clear data" and "Clear cache".
@@ -523,6 +530,14 @@ old version that doesn't update itself. Update it by hand once:
 
 If you downloaded the bot with Git, just type `git pull` in the bot's
 folder and open `iniciar.bat`.
+
+### If the bot no longer replies to your commands
+
+Versions of the bot from before December 3, 2026 stopped receiving messages
+even though they said "Bot Conectado". Update the bot as explained above.
+The first time it starts after the update, the bot can take a few minutes to
+catch up on pending messages. Commands sent to it while it was stuck get no
+reply.
 
 ### Connection problems or linking again
 

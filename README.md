@@ -421,8 +421,16 @@ rm -rf ~/botstickers/baileys_auth_info && cd ~/botstickers && bash start.sh
 
 ### Si el bot ya no responde tus comandos
 
-Si el bot dice "Bot Conectado" pero no contesta los comandos, y nada de lo
-anterior funcionó, reinstala Termux desde cero:
+Las versiones del bot anteriores al 3 de diciembre de 2026 dejaban de recibir
+mensajes aunque dijeran "Bot Conectado". Pasaba porque WhatsApp cambió la
+forma de enviar los estados de los contactos. Primero actualiza el bot (mira
+[Actualizar el bot](#actualizar-el-bot)). Al iniciar después de actualizar,
+el bot puede tardar unos minutos en ponerse al día con los mensajes que
+quedaron pendientes. Los comandos que le mandaron mientras estaba trabado
+se quedan sin respuesta.
+
+Si el bot sigue sin contestar los comandos después de actualizar, y nada de
+lo anterior funcionó, reinstala Termux desde cero:
 
 1. Ve a Ajustes → Aplicaciones → Termux y toca "Forzar cierre" (en algunos
    teléfonos dice "Forzar detención").
@@ -514,6 +522,14 @@ versión vieja que no se actualiza sola. Actualízala a mano una vez:
 
 Si descargaste el bot con Git, basta con escribir `git pull` en la carpeta
 del bot y abrir `iniciar.bat`.
+
+### Si el bot ya no responde tus comandos
+
+Las versiones del bot anteriores al 3 de diciembre de 2026 dejaban de recibir
+mensajes aunque dijeran "Bot Conectado". Actualiza el bot como se explica
+arriba. Al iniciar después de actualizar, el bot puede tardar unos minutos en
+ponerse al día con los mensajes que quedaron pendientes. Los comandos que
+le mandaron mientras estaba trabado se quedan sin respuesta.
 
 ### Problemas de conexión o volver a vincular
 
