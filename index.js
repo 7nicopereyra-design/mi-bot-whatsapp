@@ -156,7 +156,6 @@ function wakeSession(session) {
 let connectionInProgress = false;
 let reconnectTimer = null;
 let reconnectAttempts = 0;
-let pairingRequested = false;
 
 const sentIds = new Set();
 function rememberSent(id) {
@@ -370,30 +369,37 @@ async function connectToWhatsApp() {
 
     currentSock.ev.on('creds.update', saveCreds);
 
-    if (!isLinked(state.creds) && !pairingRequested) {
-      if (pairingNumber) {
-        pairingRequested = true;
-        setTimeout(async () => {
-          try {
-            const code = (await currentSock.requestPairingCode(pairingNumber)).match(/.{1,4}/g).join('-');
-            console.log(`\nCódigo de vinculación: ${code}`);
-            console.log('En WhatsApp: Dispositivos vinculados > Vincular un dispositivo > Vincular con el número de teléfono.');
-            console.log('Después de poner el código, vuelve aquí y no cierres el bot hasta que diga "Bot Conectado".');
-            console.log(`Si WhatsApp dice que el código no es válido, revisa que el número +${pairingNumber} esté bien escrito.`);
-            const startCmd = process.platform === 'win32' ? 'abre iniciar.bat' : 'escribe: bash start.sh';
-            console.log(`Si está mal, cierra el bot con Ctrl+C y vuelve a iniciarlo para escribirlo otra vez (${startCmd}).`);
-            logger.info(`CÓDIGO DE VINCULACIÓN: ${code}`);
-          } catch (e) {
-            pairingRequested = false;
-            logger.error(`No se pudo pedir el código de vinculación: ${e.message}`);
-          }
-        }, 3000);
+    let pairingCode = '';
+    let codeRequested = false;
+    let pairingShown = false;
+    const showPairingCode = async () => {
+      codeRequested = true;
+      try {
+        const code = (await currentSock.requestPairingCode(pairingNumber)).match(/.{1,4}/g).join('-');
+        if (currentSock !== activeSession.sock) return;
+        pairingCode = code;
+        pairingShown = true;
+        console.log(`\nCódigo de vinculación: ${code}`);
+        console.log('Ponlo en WhatsApp: Dispositivos vinculados > Vincular un dispositivo > Vincular con el número de teléfono.');
+        console.log('Dura unos 2 minutos. Si vence, aquí sale otro.');
+        console.log('No cierres el bot hasta que diga "Bot Conectado".');
+        const startCmd = process.platform === 'win32' ? 'abre iniciar.bat' : 'escribe bash start.sh';
+        console.log(`¿Código no válido? Revisa el número +${pairingNumber}. Para cambiarlo, cierra con Ctrl+C y ${startCmd}.`);
+        logger.info(`CÓDIGO DE VINCULACIÓN: ${code}`);
+      } catch (e) {
+        logger.warn(`No se pudo pedir el código (${e.message}). Reintentando en 5 segundos.`);
+        setTimeout(() => {
+          if (currentSock === activeSession.sock && !isLinked(state.creds)) showPairingCode();
+        }, 5000);
       }
-    }
+    };
 
     currentSock.ev.on('connection.update', ({ connection, lastDisconnect, qr }) => {
       if (currentSock !== activeSession.sock) return;
-      if (qr && !pairingNumber) {
+      if (qr && pairingNumber) {
+        if (!codeRequested && !isLinked(state.creds)) showPairingCode();
+      } else if (qr) {
+        pairingShown = true;
         qrcode.generate(qr, { small: true });
         try { fs.writeFileSync(QR_FILE, qr); } catch {}
         logger.info('QR nuevo listo para escanear (qr.txt).');
@@ -419,7 +425,6 @@ async function connectToWhatsApp() {
           try { fs.rmSync(AUTH_DIR, { recursive: true, force: true }); } catch {}
           sessionReset = true;
           wasConnected = false;
-          pairingRequested = false;
           pairingAsked = !!process.env.PAIRING_NUMBER;
           if (!pairingAsked) pairingNumber = '';
           reconnectAttempts = 0;
@@ -429,7 +434,10 @@ async function connectToWhatsApp() {
 
         if (code === DisconnectReason.restartRequired) reconnectAttempts = 0;
 
-        if (!isLinked(state.creds)) pairingRequested = false;
+        if (pairingShown && !isLinked(state.creds)) {
+          reconnectAttempts = 0;
+          if (pairingCode) console.log(`\nEl código ${pairingCode} ya no sirve. En unos segundos sale otro.`);
+        }
         scheduleReconnect();
         currentSock.ev.flush();
       }

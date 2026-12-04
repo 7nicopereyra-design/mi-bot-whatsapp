@@ -325,6 +325,7 @@ Para que vaya más rápido:
 4. El bot te pide tu número personal, el del dueño. Si elegiste código, antes
    te pide también el número que vas a vincular. Escribe los números todo
    junto, con código de país y sin espacios: `+50212345678`, no `+502 1234 5678`.
+   El código dura unos 2 minutos. Si vence, el bot muestra otro.
 
 Si te sale `dpkg was interrupted, you must manually run 'dpkg --configure -a'`,
 una instalación anterior de Termux se quedó a medias. Copia esto y luego
@@ -492,6 +493,7 @@ dispositivo vinculado").
 6. El bot te pide tu número personal, el del dueño. Si elegiste código, antes
    te pide también el número que vas a vincular. Escribe los números todo
    junto, con código de país y sin espacios: `+50212345678`, no `+502 1234 5678`.
+   El código dura unos 2 minutos. Si vence, el bot muestra otro.
 
 ### Detener el bot
 

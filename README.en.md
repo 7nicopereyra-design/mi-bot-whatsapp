@@ -333,6 +333,7 @@ To make it faster:
    it first asks for the number you're going to link too. Type the numbers
    all together, with the country code and no spaces: `+50212345678`, not
    `+502 1234 5678`.
+   The code lasts about 2 minutes. If it expires, the bot shows a new one.
 
 If you get `dpkg was interrupted, you must manually run 'dpkg --configure -a'`,
 a previous Termux install stopped halfway. Copy this and then paste the
@@ -500,6 +501,7 @@ linked device").
    it first asks for the number you're going to link too. Type the numbers
    all together, with the country code and no spaces: `+50212345678`, not
    `+502 1234 5678`.
+   The code lasts about 2 minutes. If it expires, the bot shows a new one.
 
 ### Stop the bot
 

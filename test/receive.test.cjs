@@ -22,7 +22,7 @@ function message(id, chat = firstChat, time = Date.now()) {
   };
 }
 
-async function startBot(onCommand = noop) {
+async function startBot(onCommand = noop, { linked = true, pairingNumber, requestPairingCode } = {}) {
   const { makeEventBuffer, proto } = await import('@whiskeysockets/baileys');
   const startTime = Date.now();
   let now = startTime;
@@ -31,6 +31,10 @@ async function startBot(onCommand = noop) {
   const handled = [];
   const sent = [];
   const errors = [];
+  const output = [];
+  const infos = [];
+  const timers = [];
+  const pairingRequests = [];
   const plugin = {
     command: '#s',
     aliases: ['#s+a'],
@@ -47,13 +51,17 @@ async function startBot(onCommand = noop) {
         sendMessage(jid, content) { sent.push({ socket: this, jid, content }); },
         relayMessage(jid, content) { sent.push({ socket: this, jid, content }); },
         groupMetadata: () => new Promise(() => {}),
+        requestPairingCode(number) {
+          pairingRequests.push(number);
+          return requestPairingCode ? requestPairingCode(pairingRequests.length) : Promise.resolve('ABCDEFGH');
+        },
       };
       return socket;
     },
     Browsers: { ubuntu: noop },
     DisconnectReason: { connectionLost: 408, loggedOut: 401, restartRequired: 515 },
     makeCacheableSignalKeyStore: noop,
-    useMultiFileAuthState: async () => ({ state: { creds: { registered: true } }, saveCreds: noop }),
+    useMultiFileAuthState: async () => ({ state: { creds: { registered: linked } }, saveCreds: noop }),
     fetchLatestBaileysVersion: async () => ({ version: [2, 0, 0] }),
   };
   const modules = {
@@ -68,7 +76,7 @@ async function startBot(onCommand = noop) {
     './utils/ffmpegQueue': { installFluentFfmpegQueue: noop },
     './utils/groupCache': require('../utils/groupCache'),
     './utils/linkMedia': { findLink: () => false },
-    './utils/logger': { info: noop, warn: noop, error: msg => errors.push(msg) },
+    './utils/logger': { info: msg => infos.push(msg), warn: noop, error: msg => errors.push(msg) },
     './utils/pendingProgress': { installPendingProgress: noop },
     './utils/quietSignal': { installQuietSignal: noop },
     './utils/rateLimit': {
@@ -86,9 +94,9 @@ async function startBot(onCommand = noop) {
       return modules[id];
     },
     Date: class extends Date { static now() { return now; } },
-    process: { env: {}, on: noop },
-    console: { log: noop },
-    setTimeout(fn) { reconnect = fn; return 1; },
+    process: { env: pairingNumber ? { PAIRING_NUMBER: pairingNumber } : {}, on: noop, platform: 'linux' },
+    console: { log: msg => output.push(msg) },
+    setTimeout(fn, ms) { timers.push({ fn, ms }); reconnect = fn; return 1; },
     clearTimeout: noop,
   }, { filename: 'index.js' });
   await idle();
@@ -109,9 +117,13 @@ async function startBot(onCommand = noop) {
     checkConnection();
     assert.notEqual(previous, socket);
   }
-  checkConnection();
+  if (linked) checkConnection();
   return {
     handled,
+    output,
+    infos,
+    timers,
+    pairingRequests,
     sent,
     disconnect,
     reopenAfter,
@@ -285,3 +297,59 @@ for (const [statusCode, scenario] of [
     assert.equal(sockets[1], bot.socket);
   });
 }
+
+const qrReady = async (bot) => {
+  bot.socket.ev.emit('connection.update', { qr: 'qr' });
+  await idle();
+};
+
+test('pide el código de vinculación cuando WhatsApp está listo y una sola vez por conexión', async () => {
+  const bot = await startBot(noop, { linked: false, pairingNumber: '50212345678' });
+  assert.deepEqual(bot.pairingRequests, []);
+  await qrReady(bot);
+  await qrReady(bot);
+  assert.deepEqual(bot.pairingRequests, ['50212345678']);
+  assert.ok(bot.output.includes('\nCódigo de vinculación: ABCD-EFGH'));
+});
+
+test('si falla pedir el código lo vuelve a intentar sin esperar a otra conexión', async () => {
+  const bot = await startBot(noop, {
+    linked: false,
+    pairingNumber: '50212345678',
+    requestPairingCode: n => (n === 1 ? Promise.reject(new Error('Connection Closed')) : Promise.resolve('WXYZ1234')),
+  });
+  await qrReady(bot);
+  const retry = bot.timers.at(-1);
+  assert.equal(retry.ms, 5000);
+  retry.fn();
+  await idle();
+  assert.equal(bot.pairingRequests.length, 2);
+  assert.ok(bot.output.includes('\nCódigo de vinculación: WXYZ-1234'));
+});
+
+test('cuando el código vence avisa y el siguiente sale sin esperar más cada vez', async () => {
+  const bot = await startBot(noop, { linked: false, pairingNumber: '50212345678' });
+  for (let i = 0; i < 4; i++) {
+    const previous = bot.socket;
+    await qrReady(bot);
+    bot.socket.ev.emit('connection.update', { connection: 'close', lastDisconnect: { error: { statusCode: 408 } } });
+    await idle();
+    assert.ok(bot.output.at(-1).includes('El código ABCD-EFGH ya no sirve'));
+    assert.equal(bot.timers.at(-1).ms, 5000);
+    bot.timers.at(-1).fn();
+    await idle();
+    assert.notEqual(previous, bot.socket);
+  }
+  assert.equal(bot.pairingRequests.length, 4);
+});
+
+test('sin código ni QR en pantalla, los fallos de conexión siguen esperando cada vez más', async () => {
+  const bot = await startBot(noop, { linked: false, pairingNumber: '50212345678' });
+  for (const ms of [5000, 10000, 20000]) {
+    bot.socket.ev.emit('connection.update', { connection: 'close', lastDisconnect: { error: { statusCode: 408 } } });
+    await idle();
+    assert.equal(bot.timers.at(-1).ms, ms);
+    bot.timers.at(-1).fn();
+    await idle();
+  }
+});
