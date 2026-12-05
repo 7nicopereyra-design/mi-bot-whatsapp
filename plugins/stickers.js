@@ -72,6 +72,14 @@ const VIDEO_LEVELS = [
 const VIDEO_COMPRESSION = 2;
 const ESTIMATE_MARGIN = 0.95;
 const SHORTER_SECONDS = [12, 8, 5];
+// Con sonido no se puede recortar: se achica el dibujo dentro del sticker.
+const SHRINK_LEVELS = [
+  { fps: 6, size: 448, ratio: 0.78 },
+  { fps: 6, size: 384, ratio: 0.6 },
+  { fps: 5, size: 384, ratio: 0.5 },
+  { fps: 5, size: 320, ratio: 0.39 },
+  { fps: 4, size: 256, ratio: 0.26 },
+];
 const LITE_LEVEL = 5;
 const LITE_OPTS = ['-threads', '1'];
 
@@ -287,6 +295,21 @@ async function convertToWebP(input, {
       const last = VIDEO_LEVELS.length - 1;
       for (const seconds of SHORTER_SECONDS.filter((s) => s < maxSeconds)) {
         await runFfmpeg(middle, [...videoOpts(last, seconds), ...extra], output, 'webp', `fps=${VIDEO_LEVELS[last].fps}`);
+        const result = await fs.readFile(output);
+        if (result.length <= target) return result;
+        if (result.length < best.length) best = result;
+      }
+    }
+    if (isVideo && !canShorten) {
+      const last = VIDEO_LEVELS.length - 1;
+      const full = best.length;
+      let i = SHRINK_LEVELS.findIndex((l) => full * l.ratio <= target * ESTIMATE_MARGIN);
+      if (i < 0) i = SHRINK_LEVELS.length - 1;
+      for (; i < SHRINK_LEVELS.length; i++) {
+        const { fps, size } = SHRINK_LEVELS[i];
+        const filter = `fps=${fps},scale=${size}:${size}:force_original_aspect_ratio=decrease,` +
+          `pad=${STICKER_SIZE}:${STICKER_SIZE}:(ow-iw)/2:(oh-ih)/2:color=0x00000000`;
+        await runFfmpeg(middle, [...videoOpts(last, maxSeconds), ...extra], output, 'webp', filter);
         const result = await fs.readFile(output);
         if (result.length <= target) return result;
         if (result.length < best.length) best = result;
