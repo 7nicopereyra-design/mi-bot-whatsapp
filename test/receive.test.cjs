@@ -77,6 +77,7 @@ async function startBot(onCommand = noop, { linked = true, pairingNumber, reques
     './utils/groupCache': require('../utils/groupCache'),
     './utils/linkMedia': { findLink: () => false },
     './utils/logger': { info: msg => infos.push(msg), warn: noop, error: msg => errors.push(msg) },
+    './utils/banner': { printBanner: async () => {} },
     './utils/pendingProgress': { installPendingProgress: noop },
     './utils/quietSignal': { installQuietSignal: noop },
     './utils/rateLimit': {
@@ -238,6 +239,20 @@ for (const childFirst of [true, false]) {
   });
 }
 
+for (const associationType of [22, 99]) {
+  test(`la copia HD con asociación tipo ${associationType} no produce un segundo sticker`, async () => {
+    const bot = await startBot();
+    const parent = videoMessage('sd', '#s+a');
+    const child = videoMessage('hd', '#s+a', 'sd', associationType);
+    const assoc = child.message.associatedChildMessage.message.messageContextInfo.messageAssociation;
+    assoc.parentMessageKey = { remoteJid: parent.key.remoteJid, fromMe: true, id: 'sd' };
+    child.message = { messageContextInfo: child.message.associatedChildMessage.message.messageContextInfo, ...child.message };
+    await bot.deliver('notify', parent);
+    await bot.deliver('notify', child);
+    assert.deepEqual(bot.handled, [parent.key]);
+  });
+}
+
 test('acepta una descripción exclusiva de HD y los videos independientes que comparten un álbum', async () => {
   const bot = await startBot();
   const child = videoMessage('hd', '#s+a', 'sd');
@@ -267,36 +282,27 @@ test('un grupo sin metadatos disponibles puede ejecutar un comando', async () =>
   assert.deepEqual(bot.handled, [command.key]);
 });
 
-for (const [statusCode, scenario] of [
-  [408, 'una reconexión continúa el lote en el socket de la misma cuenta'],
-  [401, 'una desvinculación descarta el lote anterior antes de usar la nueva cuenta'],
-]) {
-  test(scenario, async () => {
-    let resume;
-    const pause = new Promise(resolve => { resume = resolve; });
-    const sockets = [];
-    const bot = await startBot((msg, socket) => {
-      sockets.push(socket);
-      if (msg.key.id === 'first') return pause;
-    });
-    const previous = bot.socket;
-    const first = message('first');
-    const second = message('second');
-    await bot.deliver('notify', first, second);
-    assert.deepEqual(bot.handled, [first.key]);
-    assert.equal(sockets[0], previous);
-
-    await bot.reconnectAfter(5_000, statusCode);
-    resume();
-    await idle();
-    if (statusCode === 401) {
-      assert.deepEqual(bot.handled, [first.key]);
-      await bot.deliver('notify', second);
-    }
-    assert.deepEqual(bot.handled, [first.key, second.key]);
-    assert.equal(sockets[1], bot.socket);
+test('un comando lento no frena a los demás comandos de la misma tanda', async () => {
+  let resume;
+  const pause = new Promise(resolve => { resume = resolve; });
+  const bot = await startBot((msg) => {
+    if (msg.key.id === 'first') return pause;
   });
-}
+  const first = message('first');
+  const second = message('second');
+  bot.deliver('notify', first, second);
+  await idle();
+  assert.deepEqual(bot.handled, [first.key, second.key]);
+  resume();
+  await idle();
+});
+
+test('tras una desvinculación la cuenta nueva recibe comandos', async () => {
+  const bot = await startBot();
+  await bot.reconnectAfter(5_000, 401);
+  await bot.deliver('notify', message('afterLogout'));
+  assert.deepEqual(bot.handled.map((k) => k.id), ['afterLogout']);
+});
 
 const qrReady = async (bot) => {
   bot.socket.ev.emit('connection.update', { qr: 'qr' });

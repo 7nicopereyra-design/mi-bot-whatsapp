@@ -216,7 +216,7 @@ module.exports = {
     const target = getStickerTarget(message);
     if (!target) return reply('*Sticker a video*\n\nResponde a un sticker animado con `#tomp4`.');
 
-    await sendReaction(sock, message, '⏳');
+    sendReaction(sock, message, '⏳');
 
     const outputPath = filepathTemp('tomp4_out', '.mp4');
     const audioPath  = filepathTemp('tomp4_audio', '.ogg');

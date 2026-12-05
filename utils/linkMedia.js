@@ -407,4 +407,5 @@ async function buildLinkFilter(file, full) {
 
 module.exports = {
   findLink, isAllowedLink, parseLinkBody, downloadLink, buildLinkFilter, missingToolMsg, MISSING_MSG, IG_MISSING_MSG, SITES_TEXT,
+  ytDlpPath,
 };

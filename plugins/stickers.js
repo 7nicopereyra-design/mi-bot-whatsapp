@@ -7,7 +7,7 @@ const ffmpeg = require('fluent-ffmpeg');
 const webp = require('node-webpmux');
 const logger = require('../utils/logger');
 const { getSetting, STICKER_SECONDS, stickerSeconds } = require('../config/settings');
-const { downloadContentFromMessage } = require('../utils/baileys');
+const { downloadToFile } = require('../utils/downloadFile');
 const { sendReaction, getMessageContent, unwrapMessage, filepathTemp } = require('../utils/common');
 const { sendSoundSticker } = require('../utils/soundSticker');
 const {
@@ -191,39 +191,22 @@ function getMedia(message) {
   return { invalid: true };
 }
 
-async function downloadMedia(content, type) {
-  let stream = null;
-  let timedOut = false;
-  let timer;
-  const timeout = new Promise((_, reject) => {
-    timer = setTimeout(() => {
-      timedOut = true;
-      logger.warn(`La descarga del archivo tardó más de ${DOWNLOAD_TIMEOUT / 1000} s y se canceló.`);
-      stream?.destroy();
-      reject(new Error('download timeout'));
-    }, DOWNLOAD_TIMEOUT);
-  });
-  const read = (async () => {
-    stream = await downloadContentFromMessage(content, type);
-    if (timedOut) return stream.destroy();
-    const chunks = [];
-    for await (const chunk of stream) chunks.push(chunk);
-    return Buffer.concat(chunks);
-  })();
-  read.catch(() => {});
+async function downloadMedia(content, type, file) {
   try {
-    return await Promise.race([read, timeout]);
-  } finally {
-    clearTimeout(timer);
+    await downloadToFile(content, type, file, { maxBytes: MAX_FILE_SIZE, timeoutMs: DOWNLOAD_TIMEOUT });
+  } catch (err) {
+    if (/timeout/.test(err.message)) logger.warn(`La descarga del archivo tardó más de ${DOWNLOAD_TIMEOUT / 1000} s y se canceló.`);
+    throw err;
   }
 }
 
 const MIDDLE_FPS = Math.max(...VIDEO_LEVELS.slice(1).map((l) => l.fps));
 
 function firstVideoPass(input, filter, output, middle, level, seconds, extra = []) {
+  const fps = Math.max(VIDEO_LEVELS[level].fps, MIDDLE_FPS);
   const args = [
     '-hide_banner', '-v', 'error', '-y', ...(extra.length ? ['-filter_complex_threads', '1'] : []), '-i', input,
-    '-filter_complex', `[0:v]${filter},split=2[a][b];[a]fps=${VIDEO_LEVELS[level].fps}[w];[b]fps=${MIDDLE_FPS}[m]`,
+    '-filter_complex', `[0:v]fps=${fps},${filter},split=2[a][b];[a]fps=${VIDEO_LEVELS[level].fps}[w];[b]fps=${MIDDLE_FPS}[m]`,
     '-map', '[w]', ...videoOpts(level, seconds), ...extra, '-f', 'webp', output,
     '-map', '[m]', '-c:v', 'ffv1', '-pix_fmt', 'yuva420p', '-an', ...extra,
     '-t', String(seconds), '-f', 'matroska', middle,
@@ -484,7 +467,7 @@ async function stickerFromLink({ message, sock, reply, fail, link, body, withSou
   activeJobs++;
   let input = null;
   try {
-    await sendReaction(sock, message, '⏳');
+    sendReaction(sock, message, '⏳');
     const { body: cleanBody, full } = parseLinkBody(body);
     const host = (() => { try { return new URL(link).hostname.replace(/^www\./, ''); } catch { return 'link'; } })();
     logCreating(message, `${withSound ? 'con sonido ' : ''}desde ${host}`, parseOverlayText(cleanBody));
@@ -570,10 +553,13 @@ const handler = async (message, sock, reply, _isGroup, _body, owner = false) => 
   try {
     input = filepathTemp('stk_in', `.${media.ext}`);
     logCreating(message, stickerKind(media, withSound), parseOverlayText(body));
-    await sendReaction(sock, message, '⏳');
-    const buffer = await downloadMedia(media.content, media.type);
-    if (buffer.length > MAX_FILE_SIZE) return await fail(sizeText(buffer.length));
-    await fs.writeFile(input, buffer);
+    sendReaction(sock, message, '⏳');
+    try {
+      await downloadMedia(media.content, media.type, input);
+    } catch (err) {
+      if (err.tooBig) return await fail(sizeText(Math.max(err.bytes, declaredSize)));
+      throw err;
+    }
 
     await withQueueNotice(queueReply(reply), () => makeAndSendSticker({
       sock, message, reply, input, isVideo: media.isVideo, overlayText: parseOverlayText(body),

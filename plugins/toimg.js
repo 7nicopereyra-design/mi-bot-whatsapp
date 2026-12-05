@@ -97,7 +97,7 @@ module.exports = {
     const target = getStickerTarget(message);
     if (!target) return reply('*Sticker a imagen*\n\nResponde al sticker que deseas convertir con `#toimg`.');
 
-    await sendReaction(sock, message, '⏳');
+    sendReaction(sock, message, '⏳');
 
     try {
       const buffer = await downloadMediaMessage(target, 'buffer', {});

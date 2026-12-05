@@ -52,8 +52,8 @@ test('un fallo al crear temporales avisa y libera el cupo de conversión en cada
       },
     },
     fs: { existsSync: () => false, promises: { unlink: async () => {} } },
-    '../utils/baileys': {
-      downloadContentFromMessage: async () => { throw Object.assign(new Error(), { userMsg: 'descarga iniciada' }); },
+    '../utils/downloadFile': {
+      downloadToFile: async () => { throw Object.assign(new Error(), { userMsg: 'descarga iniciada' }); },
     },
     '../utils/soundSticker': {},
   });
@@ -99,4 +99,88 @@ test('el mensaje enviado contiene un sticker con sus dimensiones reales y su pis
   assert.equal(visual.isAnimated, true);
   assert.equal(visual.audioMessage.directPath, '/audio');
   assert.equal(visual.audioMessage.seconds, 1);
+});
+
+function loadSendLimiter() {
+  delete global.__sendLimiter;
+  delete global.__sendPause;
+  const warnings = [];
+  const mod = loadWith('../utils/sendLimiter', {
+    './logger': { info() {}, warn: msg => warnings.push(msg) },
+    './ffmpegQueue': { hasPriority: () => false },
+  });
+  return { ...mod, warnings };
+}
+
+const overlimit = () => Object.assign(new Error('rate-overlimit'), { data: 429 });
+
+async function advance(t, ms) {
+  for (let i = 0; i < 50; i++) await Promise.resolve();
+  t.mock.timers.tick(ms);
+  for (let i = 0; i < 50; i++) await Promise.resolve();
+}
+
+test('rate-overlimit pausa los envíos y reenvía el mismo sticker', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000_000 });
+  const { installSendLimiter, warnings } = loadSendLimiter();
+  const calls = [];
+  let failNext = true;
+  const sock = {
+    async sendMessage(jid, content) {
+      calls.push({ at: Date.now(), content });
+      if (failNext) { failNext = false; throw overlimit(); }
+      return { key: { id: 'ok' } };
+    },
+    async relayMessage() {},
+  };
+  installSendLimiter(sock);
+
+  const sticker = Buffer.from('webp');
+  let result;
+  sock.sendMessage('g@g.us', { sticker }).then(r => { result = r; });
+  let text;
+  await advance(t, 3000);
+  sock.sendMessage('g@g.us', { text: 'hola' }).then(r => { text = r; });
+
+  await advance(t, 3000);
+  assert.equal(calls.length, 1);
+  assert.equal(warnings.length, 1);
+  assert.equal(result, undefined);
+
+  await advance(t, 3 * 60 * 1000);
+  await advance(t, 3000);
+  assert.equal(calls.length, 3);
+  assert.equal(calls[1].content.sticker, sticker);
+  assert.ok(calls[1].at >= 1_000_000 + 3 * 60 * 1000);
+  assert.deepEqual(result, { key: { id: 'ok' } });
+  assert.deepEqual(text, { key: { id: 'ok' } });
+});
+
+test('la pausa sube a 6 min si WhatsApp insiste y se rinden tras 3 reintentos', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000_000 });
+  const { installSendLimiter, warnings } = loadSendLimiter();
+  let calls = 0;
+  const sock = { async sendMessage() { calls++; throw overlimit(); }, async relayMessage() {} };
+  installSendLimiter(sock);
+
+  let error;
+  sock.sendMessage('g@g.us', { text: 'x' }).catch(e => { error = e; });
+  for (let i = 0; i < 40 && !error; i++) await advance(t, 60 * 1000);
+  assert.equal(calls, 4);
+  assert.match(error.message, /rate-overlimit/);
+  assert.deepEqual(warnings.map(w => w.match(/(\d+) min/)[1]), ['3', '6', '6', '6']);
+});
+
+test('una reacción con rate-overlimit no se reintenta', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000_000 });
+  const { installSendLimiter } = loadSendLimiter();
+  let calls = 0;
+  const sock = { async sendMessage() { calls++; throw overlimit(); }, async relayMessage() {} };
+  installSendLimiter(sock);
+
+  let done = false;
+  sock.sendMessage('g@g.us', { react: { text: '✅' } }).then(() => { done = true; });
+  await advance(t, 1000);
+  assert.equal(done, true);
+  assert.equal(calls, 1);
 });

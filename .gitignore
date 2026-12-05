@@ -3,7 +3,7 @@ baileys_auth_info/
 config/owners.json
 qr.txt
 logs/
-tmp/
+temp/
 *.log
 *.zip
 *.mp4

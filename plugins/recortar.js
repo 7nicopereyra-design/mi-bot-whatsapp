@@ -2,7 +2,7 @@ const fs = require('fs');
 const { execFile } = require('child_process');
 const { execFfmpeg } = require('../utils/ffmpegQueue');
 const ffmpegPath = require('../utils/ffmpegBin').resolveFfmpegPath();
-const { downloadContentFromMessage } = require('../utils/baileys');
+const { downloadToFile } = require('../utils/downloadFile');
 const { sendReaction, filepathTemp, getMessageContent, unwrapMessage } = require('../utils/common');
 const logger = require('../utils/logger');
 
@@ -11,16 +11,26 @@ const TOO_LONG_MSG = `*⚠️ Video demasiado largo*\n\n› Duración máxima: $
 const MAX_BYTES = 50 * 1024 * 1024;
 const MAX_DOC_BYTES = 100 * 1024 * 1024;
 const FFMPEG_TIMEOUT = 300 * 1000;
+const DOWNLOAD_TIMEOUT = 5 * 60 * 1000;
 const MAX_QUEUE = 3;
 const SIDE_NORMAL = 720;
 const SIDE_HQ = 1920;
 
 const queue = global.__recortarQueue || (global.__recortarQueue = { tail: Promise.resolve(), pending: 0 });
 
-function enqueue(task) {
+function reserveSlot() {
   queue.pending++;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    queue.pending--;
+  };
+}
+
+function inTurn(task) {
   const run = queue.tail.then(task, task);
-  queue.tail = run.catch(() => {}).finally(() => { queue.pending--; });
+  queue.tail = run.catch(() => {});
   return run;
 }
 
@@ -136,16 +146,13 @@ function getVideoSource(message) {
   return ctx?.quotedMessage ? pickVideo(ctx.quotedMessage) : null;
 }
 
-async function downloadToFile(media, type, filePath, maxBytes) {
-  const stream = await downloadContentFromMessage(media, type);
-  const chunks = [];
-  let size = 0;
-  for await (const chunk of stream) {
-    size += chunk.length;
-    if (size > maxBytes) throw Object.assign(new Error('archivo demasiado grande'), { userMsg: '*⚠️ Límite de tamaño del video excedido*\n\nEl archivo supera el tamaño permitido.' });
-    chunks.push(chunk);
+async function downloadVideo(media, type, filePath, maxBytes) {
+  try {
+    await downloadToFile(media, type, filePath, { maxBytes, timeoutMs: DOWNLOAD_TIMEOUT });
+  } catch (err) {
+    if (err.tooBig) err.userMsg = '*⚠️ Límite de tamaño del video excedido*\n\nEl archivo supera el tamaño permitido.';
+    throw err;
   }
-  fs.writeFileSync(filePath, Buffer.concat(chunks));
 }
 
 module.exports = {
@@ -189,17 +196,16 @@ module.exports = {
 
     if (queue.pending >= MAX_QUEUE) return reply('*🕐 Cola de videos llena*\n\nHay demasiados videos en proceso. Inténtalo de nuevo en un momento.');
 
-    await sendReaction(sock, message, '⌛');
+    const release = reserveSlot();
+    sendReaction(sock, message, '⌛');
 
     const inputPath  = filepathTemp('cuadrado_in', '.mp4');
     const outputPath = filepathTemp('cuadrado_out', '.mp4');
 
     try {
-      let side;
-      await enqueue(async () => {
-        await downloadToFile(source.media, source.type, inputPath, maxBytes);
-        side = await toSquare(inputPath, outputPath, mode, asDoc);
-      });
+      await downloadVideo(source.media, source.type, inputPath, maxBytes);
+      const side = await inTurn(() => toSquare(inputPath, outputPath, mode, asDoc));
+      release();
 
       const caption = `*✅ ${MODES[mode].title}*\n› Formato: 1:1\n› Resolución: ${side} × ${side}`;
       const baseName = (source.media.fileName || 'video').replace(/\.[^.]+$/, '');
@@ -218,6 +224,7 @@ module.exports = {
         ? '*❌ Conversión cancelada*\n\nEl video tardó demasiado en procesarse.'
         : '*❌ Error de conversión*\n\nNo se pudo convertir el video al formato 1:1.'));
     } finally {
+      release();
       try { fs.unlinkSync(inputPath); } catch {}
       try { fs.unlinkSync(outputPath); } catch {}
     }

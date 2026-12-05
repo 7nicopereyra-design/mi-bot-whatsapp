@@ -16,6 +16,7 @@ const { installSoundStickerSupport, rememberSoundSticker } = require('./utils/so
 const { installSendLimiter } = require('./utils/sendLimiter');
 const { installGroupCache, cachedGroupMetadata, getCachedGroupMetadata } = require('./utils/groupCache');
 const { startTempCleaner } = require('./utils/tempCleaner');
+const { printBanner } = require('./utils/banner');
 const { installPendingProgress } = require('./utils/pendingProgress');
 const { installFluentFfmpegQueue, runWithPriority } = require('./utils/ffmpegQueue');
 installFluentFfmpegQueue();
@@ -279,16 +280,18 @@ function firstTime(message, handledIds) {
   return !seen;
 }
 
-async function handleCommandBatch(messages, session, since) {
+// Los comandos de una tanda corren a la vez. Duplicados y límites se revisan en orden
+// antes del primer await, y ffmpeg tiene su propia cola.
+function handleCommandBatch(messages, session, since) {
+  const jobs = [];
   for (const message of messages || []) {
-    if (session !== activeSession) return;
+    if (session !== activeSession) break;
     if (since !== undefined && !isRecent(message, since)) continue;
-    try {
-      await handleMessage(message, session);
-    } catch (e) {
+    jobs.push(handleMessage(message, session).catch((e) => {
       logger.error(`Error procesando mensaje: ${e.message}`);
-    }
+    }));
   }
+  return Promise.all(jobs);
 }
 
 function scheduleReconnect() {
@@ -300,6 +303,31 @@ function scheduleReconnect() {
     reconnectTimer = null;
     connectToWhatsApp();
   }, delay);
+}
+
+const VERSION_TTL_MS = 60 * 60 * 1000;
+const VERSION_TIMEOUT_MS = 10 * 1000;
+let cachedVersion = null;
+
+async function waVersion(baileys, fetchLatestBaileysVersion) {
+  if (cachedVersion && Date.now() - cachedVersion.at < VERSION_TTL_MS) return cachedVersion.version;
+  const withTimeout = (promise) => {
+    let timer;
+    return Promise.race([
+      promise.catch(() => null),
+      new Promise((resolve) => { timer = setTimeout(resolve, VERSION_TIMEOUT_MS, null); }),
+    ]).finally(() => clearTimeout(timer));
+  };
+  let latest = null;
+  if (typeof baileys.fetchLatestWaWebVersion === 'function') {
+    latest = await withTimeout(baileys.fetchLatestWaWebVersion({ signal: AbortSignal.timeout(VERSION_TIMEOUT_MS) }));
+  }
+  if (latest?.version && latest.isLatest !== false) {
+    cachedVersion = { version: latest.version, at: Date.now() };
+    return latest.version;
+  }
+  latest = await withTimeout(fetchLatestBaileysVersion());
+  return latest?.version || null;
 }
 
 async function connectToWhatsApp() {
@@ -333,15 +361,11 @@ async function connectToWhatsApp() {
       pairingNumber = await askPairingNumber();
       await askOwnerNumber();
     }
-    let latest = null;
-    if (typeof baileys.fetchLatestWaWebVersion === 'function') {
-      try { latest = await baileys.fetchLatestWaWebVersion(); } catch { latest = null; }
-    }
-    if (!latest?.version || latest.isLatest === false) latest = await fetchLatestBaileysVersion();
-    const { version } = latest;
+    const version = await waVersion(baileys, fetchLatestBaileysVersion);
+    let opened = false;
 
     const currentSock = makeWASocket({
-      version,
+      ...(version ? { version } : {}),
       browser: Browsers.ubuntu('Chrome'),
       logger: baileysLogger,
       auth: {
@@ -407,6 +431,7 @@ async function connectToWhatsApp() {
 
       if (connection === 'close') {
         session.connected = false;
+        if (!opened) cachedVersion = null;
         const error = lastDisconnect?.error;
         const code = error?.output?.statusCode ?? error?.data?.reason ?? error?.statusCode;
         const loggedOut = code === DisconnectReason.loggedOut;
@@ -443,6 +468,7 @@ async function connectToWhatsApp() {
       }
 
       if (connection === 'open') {
+        opened = true;
         session.connected = true;
         wakeSession(session);
         wasConnected = true;
@@ -487,5 +513,7 @@ async function connectToWhatsApp() {
 process.on('unhandledRejection', (r) => logger.error(`Unhandled Rejection: ${r?.stack || r}`));
 process.on('uncaughtException', (e) => logger.error(`Uncaught Exception: ${e?.stack || e}`));
 
-console.log('Si encuentras un error, avísalo en https://github.com/opgbl/botstickers/issues\n');
-connectToWhatsApp();
+printBanner().finally(() => {
+  console.log('Si encuentras un error, avísalo en https://github.com/opgbl/botstickers/issues\n');
+  connectToWhatsApp();
+});

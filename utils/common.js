@@ -34,14 +34,19 @@ function unwrapMessage(m) {
   return m;
 }
 
-// MessageAssociation.AssociationType: HD video, HD image, motion photo, HEVC video.
-const DUAL_UPLOAD_TYPES = new Set([5, 10, 12, 19]);
+// Tipos de asociación que no son copia del mismo archivo (álbum, encuestas, estados…).
+// Cualquier otro (5, 10, 12, 19, 22 o uno nuevo) es una copia HD y cuenta como el mismo mensaje.
+const NOT_A_COPY_TYPES = new Set([0, 1, 2, 3, 4, 6, 7, 8, 9, 11, 13, 14, 15, 16, 17, 18]);
+
+function isDualUploadType(type) {
+  return Number.isInteger(type) && !NOT_A_COPY_TYPES.has(type);
+}
 
 function dualUploadParentId(message) {
   let m = message?.message;
   for (let i = 0; i < 6 && m; i++) {
     const assoc = m.messageContextInfo?.messageAssociation;
-    if (DUAL_UPLOAD_TYPES.has(assoc?.associationType)) {
+    if (isDualUploadType(assoc?.associationType)) {
       const parent = assoc.parentMessageKey;
       if (parent?.id && (!parent.remoteJid || parent.remoteJid === message.key.remoteJid)) return parent.id;
     }
