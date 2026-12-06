@@ -18,6 +18,8 @@ const { installGroupCache, cachedGroupMetadata, getCachedGroupMetadata } = requi
 const { startTempCleaner } = require('./utils/tempCleaner');
 const { printBanner } = require('./utils/banner');
 const { installPendingProgress } = require('./utils/pendingProgress');
+const { installOfflineBatch } = require('./utils/offlineBatch');
+const { useKeyWriteBehind, discardPendingKeys, installExitFlush } = require('./utils/keyWriteBehind');
 const { installFluentFfmpegQueue, runWithPriority } = require('./utils/ffmpegQueue');
 installFluentFfmpegQueue();
 
@@ -353,6 +355,7 @@ async function connectToWhatsApp() {
     let { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
     if (!isLinked(state.creds) && !sessionReset) {
       sessionReset = true;
+      discardPendingKeys();
       fs.rmSync(AUTH_DIR, { recursive: true, force: true });
       ({ state, saveCreds } = await useMultiFileAuthState(AUTH_DIR));
     }
@@ -370,11 +373,12 @@ async function connectToWhatsApp() {
       logger: baileysLogger,
       auth: {
         creds: state.creds,
-        keys: makeCacheableSignalKeyStore(state.keys, baileysLogger),
+        keys: makeCacheableSignalKeyStore(useKeyWriteBehind(state.keys), baileysLogger),
       },
       connectTimeoutMs: 60000,
       markOnlineOnConnect: false,
       syncFullHistory: false,
+      shouldIgnoreJid: jid => !!jid && (jid.endsWith('@broadcast') || jid.endsWith('@newsletter')),
       getMessage: async () => undefined,
       cachedGroupMetadata: jid => cachedGroupMetadata(jid, currentSock),
     });
@@ -383,6 +387,7 @@ async function connectToWhatsApp() {
     trackSentMessages(currentSock);
     installGroupCache(currentSock);
     installPendingProgress(currentSock);
+    installOfflineBatch(currentSock);
     session.sock = currentSock;
 
     if (DEBUG_RECEIVE) {
@@ -447,6 +452,7 @@ async function connectToWhatsApp() {
             console.log('Suele pasar si el bot se cerró mientras WhatsApp cargaba o si falló el internet. Vamos a intentarlo otra vez.');
             console.log('Si vuelve a pasar, vincula con QR escaneándolo desde otro celular o la computadora.');
           }
+          discardPendingKeys();
           try { fs.rmSync(AUTH_DIR, { recursive: true, force: true }); } catch {}
           sessionReset = true;
           wasConnected = false;
@@ -512,6 +518,8 @@ async function connectToWhatsApp() {
 
 process.on('unhandledRejection', (r) => logger.error(`Unhandled Rejection: ${r?.stack || r}`));
 process.on('uncaughtException', (e) => logger.error(`Uncaught Exception: ${e?.stack || e}`));
+
+installExitFlush();
 
 printBanner().finally(() => {
   console.log('Si encuentras un error, avísalo en https://github.com/opgbl/botstickers/issues\n');

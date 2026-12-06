@@ -1,5 +1,7 @@
 'use strict';
 
+const logger = require('./logger');
+
 const MAX_BAR = 20;
 const MIN_BAR = 5;
 const DRAW_GAP_MS = 150;
@@ -25,6 +27,34 @@ function installPendingProgress(sock) {
   let line = '';
   let patched = false;
   let idleTimer = null;
+  let startedAt = 0;
+  let cpuAtStart = null;
+  const kinds = {};
+
+  const kindOf = (node) => {
+    const from = String(node?.attrs?.from || '');
+    if (node?.tag === 'receipt') return 'confirmaciones';
+    if (node?.tag === 'notification') return 'avisos';
+    if (node?.tag === 'call') return 'llamadas';
+    if (from.endsWith('@g.us')) return 'grupos';
+    if (from.endsWith('@broadcast')) return 'estados';
+    if (from.endsWith('@newsletter')) return 'canales';
+    if (node?.tag === 'message') return 'privados';
+    return 'otros';
+  };
+
+  const report = () => {
+    if (!total || !done) return;
+    const seconds = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
+    const parts = Object.entries(kinds)
+      .sort((a, b) => b[1] - a[1])
+      .map(([kind, n]) => `${kind} ${n}`)
+      .join(', ');
+    const cpu = process.cpuUsage(cpuAtStart || undefined);
+    const cpuSeconds = Math.round((cpu.user + cpu.system) / 1e5) / 10;
+    const perSecond = Math.round(Math.min(done, total) / ((Date.now() - startedAt) / 1000));
+    logger.info(`Carga terminada: ${Math.min(done, total)} en ${seconds} s (${perSecond} por segundo), CPU ${cpuSeconds} s (${parts}).`);
+  };
 
   const stopLater = (ms) => {
     clearTimeout(idleTimer);
@@ -79,10 +109,13 @@ function installPendingProgress(sock) {
     if (line) rawWrite(CLEAR_LINE);
     line = '';
     unpatch();
+    report();
   }
 
   sock.ws.on('CB:ib,,offline_preview', (node) => {
     total = previewTotal(node);
+    startedAt = Date.now();
+    cpuAtStart = process.cpuUsage();
     draw(true);
     stopLater(IDLE_STOP_MS);
   });
@@ -91,6 +124,8 @@ function installPendingProgress(sock) {
     if (!active || !total) return;
     if (node?.attrs?.offline == null && !COUNTED_TAGS.has(node?.tag)) return;
     done++;
+    const kind = kindOf(node);
+    kinds[kind] = (kinds[kind] || 0) + 1;
     draw(done >= total);
     stopLater(done >= total ? DONE_STOP_MS : IDLE_STOP_MS);
   });
