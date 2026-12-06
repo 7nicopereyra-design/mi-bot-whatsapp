@@ -29,7 +29,10 @@ if errorlevel 1 (
 )
 
 if defined BOT_NO_UPDATE_CHECK goto skipupdate
-if exist ".git" goto gitupdate
+if exist ".git" (
+  where git >nul 2>nul
+  if errorlevel 1 goto skipupdate
+)
 (
   node utils\updater.js
   if errorlevel 2 (
@@ -37,58 +40,6 @@ if exist ".git" goto gitupdate
     call "%~f0"
     exit /b
   )
-)
-goto skipupdate
-:gitupdate
-where git >nul 2>nul
-if errorlevel 1 goto skipupdate
-echo Buscando actualizaciones...
-git fetch -q origin <nul >nul 2>nul
-if errorlevel 1 (
-  echo No se pudo revisar si hay actualizaciones.
-  goto skipupdate
-)
-set "BEHIND="
-for /f %%n in ('git rev-list --count HEAD..@{u} -- . ":(exclude).github" ":(exclude)*.md" 2^>nul') do set "BEHIND=%%n"
-if not defined BEHIND goto skipupdate
-if "%BEHIND%"=="0" (
-  echo El bot está actualizado.
-  goto skipupdate
-)
-echo.
-echo Hay una actualización del bot (%BEHIND% cambios):
-git --no-pager log --format="  - %%s" -n 10 HEAD..@{u} -- . ":(exclude).github" ":(exclude)*.md" <nul
-set "TRIES=0"
-:askupdate
-set /a TRIES+=1
-if %TRIES% GTR 5 (
-  echo No se actualizó.
-  goto skipupdate
-)
-set "ANSWER="
-set /p "ANSWER=¿Quieres actualizar ahora? Escribe si o no y presiona Enter: "
-if not defined ANSWER goto askupdate
-if /i "%ANSWER:~0,1%"=="n" (
-  echo No se actualizó. Te lo vuelvo a preguntar la próxima vez que inicies el bot.
-  goto skipupdate
-)
-if /i not "%ANSWER:~0,1%"=="s" (
-  echo Escribe si o no.
-  goto askupdate
-)
-for /f %%h in ('git rev-parse HEAD') do set "OLDHEAD=%%h"
-(
-  git pull --ff-only -q
-  if errorlevel 1 node utils\gitRepair.js
-  if errorlevel 1 (
-    echo No se pudo actualizar. Si cambiaste archivos del bot, guarda una copia y bórralos, o vuelve a descargarlo.
-    goto skipupdate
-  )
-  git diff --quiet %OLDHEAD% HEAD -- package.json package-lock.json || call npm install --omit=dev --no-audit --no-fund
-  echo Bot actualizado.
-  set "BOT_NO_UPDATE_CHECK=1"
-  call "%~f0"
-  exit /b
 )
 :skipupdate
 
