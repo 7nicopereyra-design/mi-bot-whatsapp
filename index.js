@@ -17,8 +17,10 @@ const { installSendLimiter } = require('./utils/sendLimiter');
 const { installGroupCache, cachedGroupMetadata, getCachedGroupMetadata } = require('./utils/groupCache');
 const { startTempCleaner } = require('./utils/tempCleaner');
 const { printBanner } = require('./utils/banner');
-const { installPendingProgress } = require('./utils/pendingProgress');
-const { installOfflineBatch } = require('./utils/offlineBatch');
+const { installPendingProgress, watchConfirmations } = require('./utils/pendingProgress');
+const { installOfflineBatch, countConfirmations } = require('./utils/offlineBatch');
+const { createLoadProfile } = require('./utils/loadProfile');
+const { logUploadErrors, uploadAgent } = require('./utils/mediaUpload');
 const { useKeyWriteBehind, discardPendingKeys, installExitFlush } = require('./utils/keyWriteBehind');
 const { installFluentFfmpegQueue, runWithPriority } = require('./utils/ffmpegQueue');
 installFluentFfmpegQueue();
@@ -352,6 +354,11 @@ async function connectToWhatsApp() {
     const baileysLogger = DEBUG_RECEIVE
       ? pino({ level: 'debug' }, pino.destination(path.join(__dirname, 'logs', 'baileys-debug.log')))
       : pino({ level: 'silent' });
+    const loadProfile = createLoadProfile();
+    loadProfile.wrapLogger(baileysLogger);
+    logUploadErrors(baileysLogger);
+    watchConfirmations(baileysLogger);
+    countConfirmations(baileysLogger);
     let { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
     if (!isLinked(state.creds) && !sessionReset) {
       sessionReset = true;
@@ -371,6 +378,7 @@ async function connectToWhatsApp() {
       ...(version ? { version } : {}),
       browser: Browsers.ubuntu('Chrome'),
       logger: baileysLogger,
+      fetchAgent: uploadAgent,
       auth: {
         creds: state.creds,
         keys: makeCacheableSignalKeyStore(useKeyWriteBehind(state.keys), baileysLogger),
@@ -388,6 +396,7 @@ async function connectToWhatsApp() {
     installGroupCache(currentSock);
     installPendingProgress(currentSock);
     installOfflineBatch(currentSock);
+    loadProfile.install(currentSock);
     session.sock = currentSock;
 
     if (DEBUG_RECEIVE) {

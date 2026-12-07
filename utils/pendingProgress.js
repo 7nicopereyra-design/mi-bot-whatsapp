@@ -5,10 +5,28 @@ const logger = require('./logger');
 const MAX_BAR = 20;
 const MIN_BAR = 5;
 const DRAW_GAP_MS = 150;
-const COUNTED_TAGS = new Set(['message', 'receipt', 'notification', 'call']);
-const IDLE_STOP_MS = 15000;
-const DONE_STOP_MS = 2000;
 const CLEAR_LINE = '\r\x1b[K';
+// Tiempo sin avance tras el cual se reconecta. Si WhatsApp corta la entrega sin avisar el fin,
+// el bot no recibe nada más, ni mensajes nuevos.
+const STALL_MS = 45000;
+const CHECK_MS = 5000;
+const MAX_STALL_RECONNECTS = 3;
+
+// Las confirmaciones de pendientes procesados cuentan como avance.
+const PROGRESS_LOGS = new Set(['sent ack', 'sending receipt for messages']);
+
+// Persiste entre conexiones para limitar las reconexiones.
+let stallReconnects = 0;
+let lastConfirm = 0;
+
+function watchConfirmations(baileysLogger) {
+  const original = baileysLogger.debug;
+  baileysLogger.debug = function debug(obj, msg, ...rest) {
+    if (PROGRESS_LOGS.has(msg)) lastConfirm = Date.now();
+    return original.call(this, obj, msg, ...rest);
+  };
+  return baileysLogger;
+}
 
 function previewTotal(node) {
   const child = Array.isArray(node?.content) ? node.content.find((c) => c?.tag === 'offline_preview') : null;
@@ -17,17 +35,24 @@ function previewTotal(node) {
   return Object.values(attrs).reduce((sum, v) => sum + (Number(v) || 0), 0);
 }
 
+function stallError() {
+  const error = new Error('La carga de mensajes pendientes se detuvo');
+  error.output = { statusCode: 515 };
+  return error;
+}
+
 function installPendingProgress(sock) {
   const tty = process.stdout.isTTY;
   const rawWrite = process.stdout.write.bind(process.stdout);
   let total = 0;
   let done = 0;
-  let active = true;
+  let active = false;
   let lastDraw = 0;
   let line = '';
   let patched = false;
-  let idleTimer = null;
+  let watchdog = null;
   let startedAt = 0;
+  let lastArrival = 0;
   let cpuAtStart = null;
   const kinds = {};
 
@@ -43,32 +68,27 @@ function installPendingProgress(sock) {
     return 'otros';
   };
 
+  const seconds = () => Math.max(1, Math.round((Date.now() - startedAt) / 1000));
+  const shown = () => (total ? `${done} de ${total}` : `${done}`);
+
   const report = () => {
-    if (!total || !done) return;
-    const seconds = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
     const parts = Object.entries(kinds)
       .sort((a, b) => b[1] - a[1])
       .map(([kind, n]) => `${kind} ${n}`)
       .join(', ');
     const cpu = process.cpuUsage(cpuAtStart || undefined);
     const cpuSeconds = Math.round((cpu.user + cpu.system) / 1e5) / 10;
-    const perSecond = Math.round(Math.min(done, total) / ((Date.now() - startedAt) / 1000));
-    logger.info(`Carga terminada: ${Math.min(done, total)} en ${seconds} s (${perSecond} por segundo), CPU ${cpuSeconds} s (${parts}).`);
-  };
-
-  const stopLater = (ms) => {
-    clearTimeout(idleTimer);
-    idleTimer = setTimeout(stop, ms);
+    const perSecond = Math.round(done / ((Date.now() - startedAt) / 1000));
+    logger.info(`Carga terminada: ${done} en ${seconds()} s (${perSecond} por segundo), CPU ${cpuSeconds} s${parts ? ` (${parts})` : ''}.`);
   };
 
   const render = () => {
     const cols = (process.stdout.columns || 80) - 1;
     if (total > 0) {
-      const shown = Math.min(done, total);
-      const counter = ` ${shown}/${total}`;
+      const counter = ` ${Math.min(done, total)}/${total}`;
       const label = 'Cargando mensajes ';
       const barWidth = Math.max(MIN_BAR, Math.min(MAX_BAR, cols - label.length - counter.length - 2));
-      const filled = Math.round((shown / total) * barWidth);
+      const filled = Math.round((Math.min(done, total) / total) * barWidth);
       return `${label}[${'#'.repeat(filled)}${'-'.repeat(barWidth - filled)}]${counter}`.slice(0, cols);
     }
     return `Cargando mensajes... ${done}`.slice(0, cols);
@@ -102,38 +122,61 @@ function installPendingProgress(sock) {
     rawWrite(`${CLEAR_LINE}${line}`);
   };
 
-  function stop() {
-    clearTimeout(idleTimer);
-    if (!active) return;
+  const stop = () => {
+    clearInterval(watchdog);
+    watchdog = null;
+    if (!active) return false;
     active = false;
     if (line) rawWrite(CLEAR_LINE);
     line = '';
     unpatch();
-    report();
-  }
+    return true;
+  };
+
+  const checkStall = () => {
+    const lastProgress = Math.max(lastArrival, lastConfirm);
+    if (!active || Date.now() - lastProgress < STALL_MS) return;
+    const waited = Math.round((Date.now() - lastProgress) / 1000);
+    stop();
+    if (stallReconnects >= MAX_STALL_RECONNECTS) {
+      logger.warn(`WhatsApp dejó de mandar mensajes pendientes hace ${waited} s (${shown()}). Ya se reconectó ${MAX_STALL_RECONNECTS} veces; se sigue esperando.`);
+      return;
+    }
+    stallReconnects++;
+    logger.warn(`WhatsApp dejó de mandar mensajes pendientes hace ${waited} s (${shown()}). Reconectando para seguir cargando.`);
+    Promise.resolve(sock.end(stallError())).catch(() => {});
+  };
 
   sock.ws.on('CB:ib,,offline_preview', (node) => {
     total = previewTotal(node);
+    done = 0;
     startedAt = Date.now();
+    lastArrival = startedAt;
     cpuAtStart = process.cpuUsage();
+    active = true;
+    clearInterval(watchdog);
+    watchdog = setInterval(checkStall, CHECK_MS);
     draw(true);
-    stopLater(IDLE_STOP_MS);
   });
 
   sock.ws.on('frame', (node) => {
-    if (!active || !total) return;
-    if (node?.attrs?.offline == null && !COUNTED_TAGS.has(node?.tag)) return;
+    if (!active || node?.attrs?.offline == null) return;
     done++;
+    lastArrival = Date.now();
     const kind = kindOf(node);
     kinds[kind] = (kinds[kind] || 0) + 1;
     draw(done >= total);
-    stopLater(done >= total ? DONE_STOP_MS : IDLE_STOP_MS);
   });
 
   sock.ev.on('connection.update', ({ connection, receivedPendingNotifications }) => {
-    if (receivedPendingNotifications === true) stop();
-    if (connection === 'close') stop();
+    if (receivedPendingNotifications === true) {
+      stallReconnects = 0;
+      if (stop()) report();
+    }
+    if (connection === 'close' && stop()) {
+      logger.warn(`Carga de mensajes interrumpida en ${shown()}. Al reconectar, WhatsApp manda lo que falta.`);
+    }
   });
 }
 
-module.exports = { installPendingProgress };
+module.exports = { installPendingProgress, watchConfirmations };

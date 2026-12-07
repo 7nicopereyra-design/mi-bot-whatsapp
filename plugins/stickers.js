@@ -10,6 +10,7 @@ const { getSetting, STICKER_SECONDS, stickerSeconds } = require('../config/setti
 const { downloadToFile } = require('../utils/downloadFile');
 const { sendReaction, getMessageContent, unwrapMessage, filepathTemp } = require('../utils/common');
 const { sendSoundSticker } = require('../utils/soundSticker');
+const { withUploadRetry } = require('../utils/mediaUpload');
 const {
   FfmpegBusyError, hasPriority, withQueueNotice, execFfmpeg, logSystemKill, systemKillError,
 } = require('../utils/ffmpegQueue');
@@ -466,13 +467,13 @@ async function makeAndSendSticker({
   const sticker = await addExifMetadata(webpBuffer, creatorName);
 
   if (sound) {
-    await sendSoundSticker(sock, jid, { sticker, ...sound }, { quoted: message });
+    await withUploadRetry(sock, () => sendSoundSticker(sock, jid, { sticker, ...sound }, { quoted: message }));
     return sendReaction(sock, message, '✅');
   }
   if (withSound) await reply('*ⓘ Video sin audio*\n\nEl video no contiene audio. Se convertirá en un sticker normal.');
 
   await Promise.all([
-    sock.sendMessage(jid, { sticker, secureMetaServiceLabel: true }, { quoted: message }),
+    withUploadRetry(sock, () => sock.sendMessage(jid, { sticker, secureMetaServiceLabel: true }, { quoted: message })),
     sendReaction(sock, message, '✅'),
   ]);
 }
