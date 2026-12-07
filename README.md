@@ -467,7 +467,7 @@ dispositivo vinculado").
 
 ### Instalar el bot
 
-1. Instala [Node.js](https://nodejs.org) (versión 20 o más nueva).
+1. Instala [Node.js](https://nodejs.org) (versión 22 o más nueva).
 2. Instala ffmpeg. En PowerShell o CMD:
 
    ```
