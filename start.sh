@@ -108,7 +108,7 @@ fi
 
 if ! command -v yt-dlp >/dev/null && [ ! -x bin/yt-dlp ] && [ -z "$YTDLP_PATH" ]; then
   if [ "$IS_TERMUX" = 1 ]; then
-    echo "Opcional: para hacer stickers desde links (#s <link>) instala yt-dlp: pkg install -y python && pip install -U yt-dlp"
+    echo "Opcional: para hacer stickers desde links (#s <link>) instala yt-dlp: pkg install -y python && pip install -U 'yt-dlp[default]'"
   else
     echo "Opcional: para hacer stickers desde links (#s <link>) instala yt-dlp."
   fi
@@ -123,9 +123,9 @@ if [ -n "$YTDLP_BIN" ]; then
     if [ "${AGE_DAYS:-0}" -gt 60 ]; then
       echo "Tu yt-dlp ($YTDLP_VER) está viejo y YouTube puede bloquearlo."
       if [ "$IS_TERMUX" = 1 ]; then
-        echo "Actualízalo con: pip install -U yt-dlp"
+        echo "Actualízalo con: pip install -U 'yt-dlp[default]'"
       else
-        echo "Actualízalo con: pip install -U yt-dlp  (o winget upgrade yt-dlp.yt-dlp)"
+        echo "Actualízalo con: pip install -U 'yt-dlp[default]'  (o winget upgrade yt-dlp.yt-dlp)"
       fi
     fi
   fi

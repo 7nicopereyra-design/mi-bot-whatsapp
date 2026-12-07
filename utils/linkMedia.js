@@ -179,7 +179,7 @@ function downloadError(err, youtube = false) {
   else if (err.killed) e.userMsg = DOWNLOAD_TIMEOUT_MSG;
   else if (msg.includes('max-filesize') || msg.includes('larger than max')) e.userMsg = VIDEO_TOO_BIG_MSG;
   else if (youtube && (msg.includes('http error 403') || msg.includes('ffmpeg exited'))) {
-    e.userMsg = '*❌ Descarga bloqueada por YouTube*\n\nEs posible que yt-dlp esté desactualizado.\n\n_El dueño del bot puede actualizarlo con:_\n`pip install -U yt-dlp`';
+    e.userMsg = '*❌ Descarga bloqueada por YouTube*\n\nEs posible que yt-dlp esté desactualizado.\n\n_El dueño del bot puede actualizarlo con:_\n`pip install -U "yt-dlp[default]"`';
   }
   else if (msg.includes('http error 429') || msg.includes('http error 403')) e.userMsg = '*🕐 Descargas limitadas*\n\nLa plataforma está limitando temporalmente las descargas. Inténtalo de nuevo en unos minutos.';
   else if (msg.includes('private') || msg.includes('login') || msg.includes('cookies')) e.userMsg = '*🔒 Video restringido*\n\nEl video es privado o requiere iniciar sesión. Utiliza un enlace público.';

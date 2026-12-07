@@ -249,7 +249,7 @@ pkg install -y python
 ```
 
 ```
-pip install -U yt-dlp instaloader
+pip install -U "yt-dlp[default]" instaloader
 ```
 
 Windows (cmd o PowerShell):
