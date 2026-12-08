@@ -16,8 +16,8 @@ so you can open them and read what they do.
 
 - Connects to your WhatsApp as a linked device, just like WhatsApp Web.
 - Only replies when someone sends a command (#menu, #s, #s+a, #toimg, #tomp4,
-  #recortar, #s-name and the owner commands). It never sends messages on
-  its own or posts statuses.
+  #cmp3, #recortar, #s-audio, #sr, #s-name and the owner commands). It
+  never sends messages on its own or posts statuses.
 - The owner commands (#menu-owner, #grupos, #privado, #limite, #listagrupos, #permitir,
   #quitar, #paquete and #duracion) only work from your personal number. If someone else sends
   them, the bot doesn't answer.
@@ -111,7 +111,10 @@ https://github.com/user-attachments/assets/dbd03b35-76f3-4806-a1fa-f1958b2dbc60
 | `#s+a <link>` | Sticker with sound from a link |
 | `#toimg` | Sticker to image |
 | `#tomp4` | Animated sticker to video |
+| `#cmp3` | Video to MP3 |
 | `#recortar` | Crops a video to 1:1 |
+| `#s-audio` | Adds or changes a sticker's sound. Reply to the sticker, then to the audio |
+| `#sr` | Reacts to a message with a sticker. Reply to the sticker, then to the message |
 | `#s-name "pack" "author"` | Changes a sticker's pack name and author |
 | `#s-name "pack"` | Changes a sticker's pack name and leaves it with no author |
 
@@ -193,7 +196,7 @@ number. To turn them on, send `#limite on`.
 | Limit | What happens if someone goes over it |
 | --- | --- |
 | 1 s between commands | The bot waits that second, then runs it |
-| 5 s between heavy conversions (`#s+a`, `#tomp4`, `#recortar`, `#s <link>`) | The bot waits those seconds, then runs it |
+| 5 s between heavy conversions (`#s+a`, `#tomp4`, `#cmp3`, `#recortar`, `#s <link>`) | The bot waits those seconds, then runs it |
 | 10 commands every 10 s per person (always on) | It says how long to wait |
 | 6 heavy conversions per minute | It says how long to wait |
 | 15 stickers per hour per person | It says in how many minutes they can make more |

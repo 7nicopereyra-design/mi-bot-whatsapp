@@ -607,4 +607,4 @@ const loggedHandler = async (message, ...rest) => {
   }
 };
 
-module.exports = { command: '#s', aliases: ['#sticker', '#stiker', '#s+a'], handler: loggedHandler, logsCommand: true };
+module.exports = { command: '#s', aliases: ['#sticker', '#stiker', '#s+a'], handler: loggedHandler, logsCommand: true, extractAudio };

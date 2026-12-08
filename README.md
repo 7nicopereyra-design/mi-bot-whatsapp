@@ -15,8 +15,8 @@ así que puedes abrirlos y leer lo que hacen.
 - Se conecta a tu WhatsApp como dispositivo vinculado, igual que
   WhatsApp Web.
 - Responde solo cuando alguien manda un comando (#menu, #s, #s+a, #toimg,
-  #tomp4, #recortar, #s-name y los del dueño). Nunca manda mensajes por
-  su cuenta ni publica estados.
+  #tomp4, #cmp3, #recortar, #s-audio, #sr, #s-name y los del dueño).
+  Nunca manda mensajes por su cuenta ni publica estados.
 - Los comandos del dueño (#menu-owner, #grupos, #privado, #limite, #listagrupos,
   #permitir, #quitar, #paquete y #duracion) solo funcionan con tu número personal. Si otra persona los
   manda, el bot no le contesta.
@@ -110,7 +110,10 @@ https://github.com/user-attachments/assets/dbd03b35-76f3-4806-a1fa-f1958b2dbc60
 | `#s+a <link>` | Sticker con sonido desde un link |
 | `#toimg` | Sticker a imagen |
 | `#tomp4` | Sticker animado a video |
+| `#cmp3` | Video a MP3 |
 | `#recortar` | Recorta las dimensiones de un video a 1:1 |
+| `#s-audio` | Agrega o cambia el sonido de un sticker. Responde al sticker y luego al audio |
+| `#sr` | Reacciona a un mensaje con un sticker. Responde al sticker y luego al mensaje |
 | `#s-name "paquete" "autor"` | Cambia el nombre y el autor de un sticker |
 | `#s-name "paquete"` | Cambia el nombre de un sticker y lo deja sin autor |
 
@@ -188,7 +191,7 @@ Para activarlos, manda `#limite on`.
 | Límite | Qué pasa si alguien se pasa |
 | --- | --- |
 | 1 s entre un comando y otro | El bot espera ese segundo y luego lo hace |
-| 5 s entre conversiones pesadas (`#s+a`, `#tomp4`, `#recortar`, `#s <link>`) | El bot espera esos segundos y luego lo hace |
+| 5 s entre conversiones pesadas (`#s+a`, `#tomp4`, `#cmp3`, `#recortar`, `#s <link>`) | El bot espera esos segundos y luego lo hace |
 | 10 comandos cada 10 s por persona (siempre activo) | Avisa cuánto falta |
 | 6 conversiones pesadas por minuto | Avisa cuánto falta |
 | 15 stickers por hora por persona | Avisa en cuántos minutos puede hacer más |
