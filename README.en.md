@@ -18,7 +18,7 @@ so you can open them and read what they do.
 - Only replies when someone sends a command (#menu, #s, #s+a, #toimg, #tomp4,
   #cmp3, #recortar, #s-audio, #sr, #s-name and the owner commands). It
   never sends messages on its own or posts statuses.
-- The owner commands (#menu-owner, #grupos, #privado, #limite, #listagrupos, #permitir,
+- The owner commands (#menu-owner, #grupos, #privado, #limite, #s-links, #listagrupos, #permitir,
   #quitar, #paquete and #duracion) only work from your personal number. If someone else sends
   them, the bot doesn't answer.
 - Turns the photos and videos people send into stickers, and deletes the
@@ -33,10 +33,10 @@ so you can open them and read what they do.
 #### What it connects to
 
 - During installation, it downloads what it needs from Termux (pkg) and
-  npm, which are the official sources.
-- yt-dlp and instaloader don't come with the bot. If you want stickers
-  from links, you install them yourself with pkg, winget or pip, from
-  their official sources.
+  npm, which are the official sources. On Termux it also installs python,
+  and uses pip to install yt-dlp and instaloader for stickers from links.
+- On Windows and Linux, yt-dlp and instaloader don't come with the bot. If
+  you want stickers from links, you install them yourself with winget, pip or pipx.
 - When it starts, it checks GitHub for the current WhatsApp Web version.
   After that it only talks to WhatsApp.
 - When you start it, it checks GitHub for a new version of the bot. It
@@ -68,7 +68,7 @@ the bot's folder.
 You can also log out the session from WhatsApp, in Linked devices.
 
 Your owner number is saved in `config/owners.json`, and what you choose
-with #grupos, #privado, #limite, #permitir, #paquete and #duracion is saved in
+with #grupos, #privado, #limite, #s-links, #permitir, #paquete and #duracion is saved in
 `config/settings.json`. Both files stay on your phone or PC.
 
 #### Things to keep in mind
@@ -137,6 +137,7 @@ or private chats.
 | `#grupos on` / `#grupos off` | Lets the bot work in groups or not |
 | `#privado on` / `#privado off` | Lets the bot work in private chats or not |
 | `#limite on` / `#limite off` | Turns the command limit on or off for everyone (off by default) |
+| `#s-links on` / `#s-links off` | Lets users make stickers from links or not (on by default) |
 | `#listagrupos` | Shows the groups the bot is in |
 | `#permitir <number>` | Makes the bot work only in the groups you allow |
 | `#quitar <number>` | Removes a group from the allowed list |
@@ -250,17 +251,9 @@ sticker, the more it gets compressed so it stays under 1 MB.
 Facebook, X, YouTube and Pinterest, and [instaloader](https://instaloader.github.io/) for Instagram. Both
 are optional: without them, everything else works the same.
 
+On Termux, `bash start.sh` installs them if they're missing.
+
 Copy and paste each line separately.
-
-Termux:
-
-```
-pkg install -y python
-```
-
-```
-pip install -U "yt-dlp[default]" instaloader
-```
 
 Windows (cmd or PowerShell):
 
@@ -269,10 +262,11 @@ winget install yt-dlp.yt-dlp
 pip install instaloader
 ```
 
-Linux: install the `yt-dlp` package with your system's package manager, then:
+Linux (requires `pipx`):
 
 ```
-pip install instaloader
+pipx install "yt-dlp[default]"
+pipx install instaloader
 ```
 
 You can also put the executables in `bin/yt-dlp` and `bin/instaloader`,

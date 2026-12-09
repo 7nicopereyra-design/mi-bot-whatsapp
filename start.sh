@@ -62,6 +62,7 @@ if [ "$IS_TERMUX" = 1 ]; then
   command -v node >/dev/null || NEED="$NEED nodejs-lts"
   command -v ffmpeg >/dev/null || NEED="$NEED ffmpeg"
   [ -f "$PREFIX/share/fonts/TTF/DejaVuSans-Bold.ttf" ] || NEED="$NEED ttf-dejavu"
+  command -v pip >/dev/null || NEED="$NEED python"
   if [ -n "$NEED" ]; then
     echo "Instalando$NEED"
     mkdir -p "${PREFIX%/files/usr}/cache/apt/archives/partial" 2>/dev/null
@@ -106,12 +107,21 @@ if ! ffmpeg -hide_banner -encoders 2>/dev/null | grep -q libwebp; then
   echo "ffmpeg no tiene libwebp, los stickers no van a funcionar."
 fi
 
-if ! command -v yt-dlp >/dev/null && [ ! -x bin/yt-dlp ] && [ -z "$YTDLP_PATH" ]; then
-  if [ "$IS_TERMUX" = 1 ]; then
-    echo "Opcional: para hacer stickers desde links (#s <link>) instala yt-dlp: pkg install -y python && pip install -U 'yt-dlp[default]'"
-  else
-    echo "Opcional: para hacer stickers desde links (#s <link>) instala yt-dlp."
-  fi
+pip_install() {
+  command -v "$1" >/dev/null && return
+  echo "Instalando $1..."
+  rm -rf "$PREFIX"/lib/python3*/site-packages/~* 2>/dev/null
+  pip install --disable-pip-version-check -U "$2"
+  command -v "$1" >/dev/null && return
+  pip install --disable-pip-version-check --force-reinstall --no-deps "$2"
+  command -v "$1" >/dev/null || INSTALL_FAILED="$INSTALL_FAILED$1 "
+}
+
+if [ "$IS_TERMUX" = 1 ]; then
+  [ -x bin/yt-dlp ] || [ -n "$YTDLP_PATH" ] || pip_install yt-dlp 'yt-dlp[default]'
+  [ -x bin/instaloader ] || [ -n "$INSTALOADER_PATH" ] || pip_install instaloader instaloader
+elif ! command -v yt-dlp >/dev/null && [ ! -x bin/yt-dlp ] && [ -z "$YTDLP_PATH" ]; then
+  echo "Opcional: para hacer stickers desde links (#s <link>) instala yt-dlp."
 fi
 
 YTDLP_BIN="${YTDLP_PATH:-$( [ -x bin/yt-dlp ] && echo bin/yt-dlp || command -v yt-dlp)}"
@@ -125,18 +135,14 @@ if [ -n "$YTDLP_BIN" ]; then
       if [ "$IS_TERMUX" = 1 ]; then
         echo "Actualízalo con: pip install -U 'yt-dlp[default]'"
       else
-        echo "Actualízalo con: pip install -U 'yt-dlp[default]'  (o winget upgrade yt-dlp.yt-dlp)"
+        echo "Actualízalo con: pipx upgrade yt-dlp"
       fi
     fi
   fi
 fi
 
-if ! command -v instaloader >/dev/null && [ ! -x bin/instaloader ] && [ -z "$INSTALOADER_PATH" ]; then
-  if [ "$IS_TERMUX" = 1 ]; then
-    echo "Opcional: para stickers desde links de Instagram instala instaloader: pkg install -y python && pip install instaloader"
-  else
-    echo "Opcional: para stickers desde links de Instagram instala instaloader: pip install instaloader"
-  fi
+if [ "$IS_TERMUX" != 1 ] && ! command -v instaloader >/dev/null && [ ! -x bin/instaloader ] && [ -z "$INSTALOADER_PATH" ]; then
+  echo "Opcional: para stickers desde links de Instagram instala instaloader: pipx install instaloader"
 fi
 
 MISSING=$(node -e '
@@ -154,6 +160,8 @@ command -v termux-wake-lock >/dev/null && termux-wake-lock
 export FFMPEG_MAX_CONCURRENT="${FFMPEG_MAX_CONCURRENT:-3}"
 
 [ -t 1 ] && { clear 2>/dev/null || printf '\033c'; }
+
+[ -n "$INSTALL_FAILED" ] && echo "No se pudo instalar: ${INSTALL_FAILED% }. Los links que lo usan no van a funcionar. Revisa tu internet y vuelve a abrir el bot."
 
 command -v termux-wake-lock >/dev/null && echo "Para que el bot no se cierre al salir de Termux: si Android pregunta por la batería, toca Aceptar y deja la pestaña de Termux abierta."
 

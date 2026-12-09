@@ -69,6 +69,10 @@ function privateText() {
   return getSetting('private') === false ? 'Solo el dueño · Privados desactivados' : 'Todos los usuarios';
 }
 
+function linksText() {
+  return getSetting('links') === false ? 'Solo el dueño · Links desactivados' : 'Todos los usuarios';
+}
+
 function limitsText() {
   return getSetting('rateLimit') === false ? '10 comandos / 10 s por persona' : 'Activados';
 }
@@ -83,8 +87,8 @@ async function printBanner() {
   const status = (text) => text
     .replace(/\bOK\b/g, paint('32', 'OK'))
     .replace(/no instalado|sin respuesta/g, (m) => paint('33', m));
-  const row = (label, value) => wrap(value, columns && columns - 12)
-    .map((part, i) => `${bar('│')} ${(i ? '' : label).padEnd(10)}${status(part)}`);
+  const row = (label, value) => wrap(value, columns && columns - 18)
+    .map((part, i) => `${bar('│')} ${(i ? '' : label).padEnd(16)}${status(part)}`);
   const title = wrap(`BotStickers${version()}`, columns && columns - 3)
     .map((part, i) => `${bar(i ? '│ ' : '╭─')} ${part}`);
   console.log([
@@ -95,6 +99,7 @@ async function printBanner() {
     ...row('Grupos', groupsText()),
     ...row('Privados', privateText()),
     ...row('Límites', limitsText()),
+    ...row('Stickers links', linksText()),
     bar(`╰${'─'.repeat(Math.max(10, Math.min(38, (columns || 39) - 1)))}`),
     '',
   ].join('\n'));

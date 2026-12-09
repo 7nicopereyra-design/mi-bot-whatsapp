@@ -28,9 +28,8 @@ Qué no hace
 A qué se conecta
 
 - Al instalarse, descarga lo que necesita de Termux (pkg) y de npm, que
-  son los sitios oficiales.
-- yt-dlp e instaloader no vienen con el bot. Si quieres stickers desde
-  links, los instalas tú con pkg o pip, desde sus sitios oficiales.
+  son los sitios oficiales. También instala python, y con pip instala
+  yt-dlp e instaloader para los stickers desde links.
 - Cuando arranca, consulta en GitHub cuál es la versión actual de
   WhatsApp Web. Después solo habla con WhatsApp.
 - Al iniciarlo, revisa en GitHub si hay una versión nueva del bot. Solo

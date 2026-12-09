@@ -39,6 +39,17 @@ const OPTIONS = {
       off: '*ⓘ Sin cambios*\n\nLos límites de comandos ya estaban desactivados.\n\n_Para activarlos:_ `#limite on`',
     },
   },
+  '#s-links': {
+    key: 'links',
+    name: 'stickers desde links',
+    on: '*✅ Links activados*\n\nLos usuarios pueden volver a crear stickers desde links.',
+    off: '*✅ Links desactivados*\n\nLos usuarios ya no podrán crear stickers desde links. Como dueño, puedes seguir utilizándolos.',
+    states: ['Activo ✅', 'Inactivo ❌'],
+    already: {
+      on: '*ⓘ Sin cambios*\n\nLos stickers desde links ya estaban activados.',
+      off: '*ⓘ Sin cambios*\n\nLos stickers desde links ya estaban desactivados.',
+    },
+  },
 };
 
 function optionStatus(cmd, opt, on) {
@@ -125,6 +136,8 @@ const ADMIN_MENU = [
   '   Quitar un grupo.',
   '› *#limite on/off*',
   '   Activar o desactivar los límites.',
+  '› *#s-links on/off*',
+  '   Activar o desactivar stickers desde links.',
   '› *#paquete "nombre" "autor"*',
   '   Personalizar los stickers nuevos.',
   '› *#duracion*',
@@ -268,7 +281,7 @@ const handler = async (message, sock, reply, isGroup, body) => {
 
 module.exports = {
   command: '#grupos',
-  aliases: ['#privado', '#limite', '#listagrupos', '#permitir', '#quitar', '#paquete', '#duracion', '#duración', '#menu-owner'],
+  aliases: ['#privado', '#limite', '#s-links', '#listagrupos', '#permitir', '#quitar', '#paquete', '#duracion', '#duración', '#menu-owner'],
   ownerOnly: true,
   handler,
 };

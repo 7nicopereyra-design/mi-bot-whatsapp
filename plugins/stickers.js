@@ -557,6 +557,12 @@ const handler = async (message, sock, reply, _isGroup, _body, owner = false) => 
 
   const media = getMedia(message);
   const link = !media || media.invalid ? findLink(body) : null;
+  if (link && !owner && getSetting('links') === false) {
+    const key = `${senderId}|links`;
+    if (toldMissing.has(key)) return sendReaction(sock, message, '❌');
+    toldMissing.add(key);
+    return fail('*ⓘ Links desactivados*\n\nEl dueño desactivó los stickers desde links.');
+  }
   if (link) return stickerFromLink({ message, sock, reply, fail, link, body, withSound, creatorName, maxSeconds });
   if (!media) {
     return fail(withSound
