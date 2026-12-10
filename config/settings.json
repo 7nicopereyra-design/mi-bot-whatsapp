@@ -1,0 +1,10 @@
+{
+  "groups": true,
+  "private": true,
+  "rateLimit": true,
+  "allowedGroups": [],
+  "packName": "∆coleccion∆",
+  "packAuthor": "Hecho con Bot",
+  "stickerSeconds": 30,
+  "longForAll": true
+}
