@@ -1,3 +1,4 @@
+require("http").createServer((req,res)=>{res.writeHead(200,{"Content-Type":"text/html;charset=utf-8"});const fs=require("fs");const qr=fs.existsSync("qr.txt")?fs.readFileSync("qr.txt","utf8"):"Bot conectado y funcionando!";res.end("<pre style=font-size:8px;line-height:8px;background:#000;color:#fff;padding:20px>"+qr+"</pre><script>setTimeout(()=>location.reload(),15000)</script>");}).listen(process.env.PORT||3000);
 'use strict';
 
 const fs = require('fs');
